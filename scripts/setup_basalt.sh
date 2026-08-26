@@ -7,7 +7,7 @@ THIRD_PARTY_DIR="${REPO_ROOT}/third_party"
 BASALT_DIR="${THIRD_PARTY_DIR}/basalt"
 BASALT_REPO_URL="https://github.com/VladyslavUsenko/basalt.git"
 BASALT_COMMIT="0f3b2b52c807f70ff4e2973ce253c73329eea7bc"
-BASALT_WRAPPER_PATCH="${REPO_ROOT}/patches/basalt_global_position_factors.patch"
+BASALT_WRAPPER_PATCH="${REPO_ROOT}/patches/basalt_ros2_compat.patch"
 MIN_CMAKE_VERSION="3.24.0"
 
 version_ge() {

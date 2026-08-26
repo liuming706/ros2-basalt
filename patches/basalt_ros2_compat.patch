@@ -1,0 +1,43 @@
+diff --git a/src/vi_estimator/sqrt_keypoint_vio.cpp b/src/vi_estimator/sqrt_keypoint_vio.cpp
+--- a/src/vi_estimator/sqrt_keypoint_vio.cpp
++++ b/src/vi_estimator/sqrt_keypoint_vio.cpp
+@@ -91,9 +91,9 @@ SqrtKeypointVioEstimator<Scalar_>::SqrtKeypointVioEstimator(
+     marg_data.H(5, 5) = std::sqrt(Scalar(config.vio_init_pose_weight));
+ 
+     // small prior to avoid jumps in bias
+-    marg_data.H.diagonal().template segment<3>(9).array() =
+-        std::sqrt(Scalar(config.vio_init_ba_weight));
+     marg_data.H.diagonal().template segment<3>(12).array() =
++        std::sqrt(Scalar(config.vio_init_ba_weight));
++    marg_data.H.diagonal().template segment<3>(9).array() =
+         std::sqrt(Scalar(config.vio_init_bg_weight));
+   } else {
+     // prior on position
+@@ -103,9 +103,9 @@ SqrtKeypointVioEstimator<Scalar_>::SqrtKeypointVioEstimator(
+     marg_data.H(5, 5) = Scalar(config.vio_init_pose_weight);
+ 
+     // small prior to avoid jumps in bias
+-    marg_data.H.diagonal().template segment<3>(9).array() =
+-        Scalar(config.vio_init_ba_weight);
+     marg_data.H.diagonal().template segment<3>(12).array() =
++        Scalar(config.vio_init_ba_weight);
++    marg_data.H.diagonal().template segment<3>(9).array() =
+         Scalar(config.vio_init_bg_weight);
+   }
+ 
+@@ -162,7 +162,14 @@ void SqrtKeypointVioEstimator<Scalar_>::initialize(const Eigen::Vector3d& bg_,
+     const Vec3 gyro_cov = calib.dicrete_time_gyro_noise_std().array().square();
+ 
+     typename ImuData<Scalar>::Ptr data = popFromImuDataQueue();
+-    BASALT_ASSERT_MSG(data, "first IMU measurment is nullptr");
++    if (!data) {
++      if (out_vis_queue) out_vis_queue->push(nullptr);
++      if (out_marg_queue) out_marg_queue->push(nullptr);
++      if (out_state_queue) out_state_queue->push(nullptr);
++      finished = true;
++      std::cout << "Finished VIOFilter before first IMU" << std::endl;
++      return;
++    }
+ 
+     data->accel = calib.calib_accel_bias.getCalibrated(data->accel);
+     data->gyro = calib.calib_gyro_bias.getCalibrated(data->gyro);

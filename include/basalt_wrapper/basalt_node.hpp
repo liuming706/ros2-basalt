@@ -33,7 +33,6 @@
 
 #include <builtin_interfaces/msg/time.hpp>
 #include <geometry_msgs/msg/pose_stamped.hpp>
-#include <geometry_msgs/msg/pose_with_covariance_stamped.hpp>
 #include <geometry_msgs/msg/point32.hpp>
 #include <nav_msgs/msg/odometry.hpp>
 #include <nav_msgs/msg/path.hpp>
@@ -178,14 +177,11 @@ class BasaltNode final : public rclcpp::Node {
   void applyStartupImuCompensation(Eigen::Vector3d &gyro,
                                    Eigen::Vector3d &accel,
                                    int64_t input_t_ns);
-  void maybeAddStartupStationaryAnchor();
   void startupAdjustedMotion(const Eigen::Vector3d &raw_translation,
                              const Eigen::Vector3d &raw_velocity,
                              Eigen::Vector3d &translation,
                              Eigen::Vector3d &velocity);
   void imuCallback(const sensor_msgs::msg::Imu::SharedPtr msg);
-  void globalPositionCallback(
-      const geometry_msgs::msg::PoseWithCovarianceStamped::SharedPtr msg);
 
   void opticalFlowOutputLoop();
   void estimatorOutputLoop();
@@ -207,7 +203,6 @@ class BasaltNode final : public rclcpp::Node {
   std::string marg_data_output_path_;
   std::string accepted_input_bag_path_;
   int accepted_input_bag_cache_mb_{256};
-  std::string global_position_topic_{"/basalt/global_position"};
   std::string input_mode_{"ros_topics"};
   std::string bag_uri_;
   std::string bag_storage_id_{"sqlite3"};
@@ -225,9 +220,7 @@ class BasaltNode final : public rclcpp::Node {
   bool use_header_timestamps_{true};
   bool publish_debug_visuals_{false};
   bool publish_replay_inputs_{false};
-  bool use_global_position_factors_{false};
   bool imu_startup_calibration_enabled_{true};
-  bool startup_stationary_anchor_enabled_{false};
   std::atomic<bool> shutting_down_{false};
   std::atomic<bool> input_liveness_faulted_{false};
   int image_width_{1280};
@@ -245,8 +238,6 @@ class BasaltNode final : public rclcpp::Node {
   double imu_startup_max_gyro_std_{0.02};
   double imu_startup_max_accel_std_{0.25};
   double imu_startup_gravity_tolerance_{0.75};
-  double startup_stationary_anchor_std_m_{0.03};
-  double startup_stationary_anchor_rate_hz_{5.0};
   double startup_motion_gyro_threshold_rad_s_{0.05};
   double startup_motion_accel_delta_threshold_mps2_{0.50};
   double debug_visual_rate_hz_{5.0};
@@ -314,8 +305,6 @@ class BasaltNode final : public rclcpp::Node {
   double estimator_last_accel_bias_norm_{0.0};
   double estimator_accel_bias_slope_ewma_mps3_{0.0};
   int startup_motion_consecutive_samples_{0};
-  int64_t last_startup_anchor_t_ns_{0};
-  size_t startup_anchors_added_{0};
   bool startup_rebase_ready_{false};
   Eigen::Vector3d startup_rebase_translation_{Eigen::Vector3d::Zero()};
   Eigen::Vector3d startup_rebase_velocity_{Eigen::Vector3d::Zero()};
@@ -333,8 +322,6 @@ class BasaltNode final : public rclcpp::Node {
   size_t unmatched_stereo_dropped_{0};
   size_t stereo_pairs_rate_limited_{0};
   size_t startup_images_dropped_{0};
-  size_t global_positions_received_{0};
-  size_t global_positions_rejected_{0};
   size_t stereo_matches_logged_{0};
   int64_t last_stereo_match_delta_ns_{0};
   int64_t next_stereo_input_t_ns_{0};
@@ -375,8 +362,6 @@ class BasaltNode final : public rclcpp::Node {
   rclcpp::CallbackGroup::SharedPtr vision_callback_group_;
   rclcpp::CallbackGroup::SharedPtr right_vision_callback_group_;
   rclcpp::CallbackGroup::SharedPtr imu_callback_group_;
-  rclcpp::Subscription<geometry_msgs::msg::PoseWithCovarianceStamped>::SharedPtr
-      global_position_sub_;
   rclcpp::Publisher<nav_msgs::msg::Odometry>::SharedPtr odom_pub_;
   rclcpp::Publisher<geometry_msgs::msg::PoseStamped>::SharedPtr pose_pub_;
   rclcpp::Publisher<nav_msgs::msg::Path>::SharedPtr path_pub_;

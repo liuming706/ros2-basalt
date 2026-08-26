@@ -105,20 +105,6 @@ def test_launch_description_exposes_core_sensor_contract():
     } <= argument_names
 
 
-def test_optional_global_position_input_has_generic_disabled_default():
-    launch_text = (PACKAGE_ROOT / "launch" / "basalt_node.launch.py").read_text(
-        encoding="utf-8"
-    )
-    node_text = (PACKAGE_ROOT / "src" / "basalt_node_core.cpp").read_text(
-        encoding="utf-8"
-    )
-
-    assert '"global_position_topic", default_value="/basalt/global_position"' in launch_text
-    assert '"use_global_position_factors", default_value="false"' in launch_text
-    assert '"global_position_topic", "/basalt/global_position"' in node_text
-    assert 'declare_parameter<bool>("use_global_position_factors", false)' in node_text
-
-
 def test_dependency_bootstrap_script_has_valid_shell_syntax():
     subprocess.run(
         ["bash", "-n", str(PACKAGE_ROOT / "scripts" / "setup_basalt.sh")],
@@ -127,15 +113,14 @@ def test_dependency_bootstrap_script_has_valid_shell_syntax():
 
 
 def test_basalt_integration_patch_is_present_and_well_formed():
-    patch = PACKAGE_ROOT / "patches" / "basalt_global_position_factors.patch"
+    patch = PACKAGE_ROOT / "patches" / "basalt_ros2_compat.patch"
     content = patch.read_text(encoding="utf-8")
     assert content.startswith("diff --git ")
-    assert "GlobalPositionMeasurement" in content
     assert "Finished VIOFilter before first IMU" in content
 
 
 def test_basalt_bias_priors_target_the_correct_state_blocks():
-    patch = PACKAGE_ROOT / "patches" / "basalt_global_position_factors.patch"
+    patch = PACKAGE_ROOT / "patches" / "basalt_ros2_compat.patch"
     content = patch.read_text(encoding="utf-8")
 
     # PoseVelBiasState increments store gyro bias at offset 9 and
@@ -162,7 +147,6 @@ def test_public_files_do_not_contain_developer_home_paths():
         PACKAGE_ROOT / "docs",
         PACKAGE_ROOT / "include",
         PACKAGE_ROOT / "launch",
-        PACKAGE_ROOT / "params",
         PACKAGE_ROOT / "scripts",
         PACKAGE_ROOT / "src",
     ]
@@ -176,3 +160,13 @@ def test_public_files_do_not_contain_developer_home_paths():
         assert "/home/caio" not in path.read_text(
             encoding="utf-8", errors="ignore"
         ), path
+
+
+def test_package_build_has_no_simulator_or_visualizer_dependencies():
+    build_surface = "\n".join(
+        (PACKAGE_ROOT / path).read_text(encoding="utf-8")
+        for path in ["CMakeLists.txt", "package.xml", "launch/basalt_node.launch.py"]
+    ).lower()
+
+    for non_core_dependency in ["gazebo", "ros_gz", "px4", "rviz", "qt5"]:
+        assert non_core_dependency not in build_surface

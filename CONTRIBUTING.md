@@ -32,9 +32,9 @@ colcon build --packages-select basalt_wrapper --cmake-clean-cache \
 Good contributions are:
 
 - wrapper input/output improvements
-- launch and parameter preset improvements
+- launch and parameter improvements
 - better debug and visualization topics
-- documentation, examples, and dataset presets
+- documentation and sensor-agnostic examples
 - packaging and build-system improvements
 
 Changes that should stay in separate packages:

@@ -1,8 +1,7 @@
 # Configuration assets
 
-This directory contains example Basalt calibration and estimator JSON files.
-They are useful for simulation and smoke tests, but they are not universal
-camera profiles.
+This directory contains one example Basalt stereo calibration and estimator
+configuration. They are smoke-test fixtures, not universal camera profiles.
 
 For a new sensor rig, provide:
 
@@ -20,6 +19,3 @@ has been verified.
 Basalt expresses `vio_init_ba_weight` and `vio_init_bg_weight` as inverse
 variances (`weight = 1 / sigma^2`). Derive them from stationary sensor data;
 they are estimator priors, not runtime health limits.
-
-`verify_sim_vio_calibration.py` is an optional Gazebo-oriented validation tool.
-It is not required by the core ROS 2 wrapper.

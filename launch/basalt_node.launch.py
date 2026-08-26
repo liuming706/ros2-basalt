@@ -29,10 +29,8 @@
 
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument
-from launch.conditions import IfCondition
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
-from launch_ros.substitutions import FindPackageShare
 
 
 def generate_launch_description():
@@ -47,7 +45,6 @@ def generate_launch_description():
     marg_data_output_path = LaunchConfiguration("marg_data_output_path")
     accepted_input_bag_path = LaunchConfiguration("accepted_input_bag_path")
     accepted_input_bag_cache_mb = LaunchConfiguration("accepted_input_bag_cache_mb")
-    global_position_topic = LaunchConfiguration("global_position_topic")
     input_mode = LaunchConfiguration("input_mode")
     bag_uri = LaunchConfiguration("bag_uri")
     bag_storage_id = LaunchConfiguration("bag_storage_id")
@@ -67,7 +64,6 @@ def generate_launch_description():
     publish_replay_inputs = LaunchConfiguration("publish_replay_inputs")
     debug_visual_rate_hz = LaunchConfiguration("debug_visual_rate_hz")
     max_stereo_input_rate_hz = LaunchConfiguration("max_stereo_input_rate_hz")
-    use_global_position_factors = LaunchConfiguration("use_global_position_factors")
     max_pending_imu_inputs = LaunchConfiguration("max_pending_imu_inputs")
     max_pending_image_inputs = LaunchConfiguration("max_pending_image_inputs")
     health_max_accel_bias_mps2 = LaunchConfiguration(
@@ -103,15 +99,6 @@ def generate_launch_description():
         "imu_startup_gravity_tolerance"
     )
     imu_startup_min_samples = LaunchConfiguration("imu_startup_min_samples")
-    startup_stationary_anchor_enabled = LaunchConfiguration(
-        "startup_stationary_anchor_enabled"
-    )
-    startup_stationary_anchor_std_m = LaunchConfiguration(
-        "startup_stationary_anchor_std_m"
-    )
-    startup_stationary_anchor_rate_hz = LaunchConfiguration(
-        "startup_stationary_anchor_rate_hz"
-    )
     startup_motion_gyro_threshold_rad_s = LaunchConfiguration(
         "startup_motion_gyro_threshold_rad_s"
     )
@@ -128,8 +115,6 @@ def generate_launch_description():
     imu_to_cam_translation = LaunchConfiguration("imu_to_cam_translation")
     imu_to_cam_rotation_wxyz = LaunchConfiguration("imu_to_cam_rotation_wxyz")
     use_sim_time = LaunchConfiguration("use_sim_time")
-    use_rviz = LaunchConfiguration("use_rviz")
-    rviz_config = LaunchConfiguration("rviz_config")
 
     return LaunchDescription(
         [
@@ -144,9 +129,6 @@ def generate_launch_description():
             DeclareLaunchArgument("marg_data_output_path", default_value=""),
             DeclareLaunchArgument("accepted_input_bag_path", default_value=""),
             DeclareLaunchArgument("accepted_input_bag_cache_mb", default_value="256"),
-            DeclareLaunchArgument(
-                "global_position_topic", default_value="/basalt/global_position"
-            ),
             DeclareLaunchArgument("input_mode", default_value="ros_topics"),
             DeclareLaunchArgument("bag_uri", default_value=""),
             DeclareLaunchArgument("bag_storage_id", default_value="sqlite3"),
@@ -166,7 +148,6 @@ def generate_launch_description():
             DeclareLaunchArgument("publish_replay_inputs", default_value="false"),
             DeclareLaunchArgument("debug_visual_rate_hz", default_value="5.0"),
             DeclareLaunchArgument("max_stereo_input_rate_hz", default_value="0.0"),
-            DeclareLaunchArgument("use_global_position_factors", default_value="false"),
             DeclareLaunchArgument("max_pending_imu_inputs", default_value="2000"),
             DeclareLaunchArgument("max_pending_image_inputs", default_value="250"),
             DeclareLaunchArgument("health_max_accel_bias_mps2", default_value="0.75"),
@@ -197,15 +178,6 @@ def generate_launch_description():
             ),
             DeclareLaunchArgument("imu_startup_min_samples", default_value="200"),
             DeclareLaunchArgument(
-                "startup_stationary_anchor_enabled", default_value="false"
-            ),
-            DeclareLaunchArgument(
-                "startup_stationary_anchor_std_m", default_value="0.03"
-            ),
-            DeclareLaunchArgument(
-                "startup_stationary_anchor_rate_hz", default_value="5.0"
-            ),
-            DeclareLaunchArgument(
                 "startup_motion_gyro_threshold_rad_s", default_value="0.05"
             ),
             DeclareLaunchArgument(
@@ -225,14 +197,6 @@ def generate_launch_description():
                 "imu_to_cam_rotation_wxyz", default_value="[0.5, -0.5, 0.5, -0.5]"
             ),
             DeclareLaunchArgument("use_sim_time", default_value="false"),
-            DeclareLaunchArgument("use_rviz", default_value="false"),
-            DeclareLaunchArgument(
-                "rviz_config",
-                default_value=[
-                    FindPackageShare("basalt_wrapper"),
-                    "/rviz/basalt_wrapper.rviz",
-                ],
-            ),
             Node(
                 package="basalt_wrapper",
                 executable="basalt_node",
@@ -251,7 +215,6 @@ def generate_launch_description():
                         "marg_data_output_path": marg_data_output_path,
                         "accepted_input_bag_path": accepted_input_bag_path,
                         "accepted_input_bag_cache_mb": accepted_input_bag_cache_mb,
-                        "global_position_topic": global_position_topic,
                         "input_mode": input_mode,
                         "bag_uri": bag_uri,
                         "bag_storage_id": bag_storage_id,
@@ -271,7 +234,6 @@ def generate_launch_description():
                         "publish_replay_inputs": publish_replay_inputs,
                         "debug_visual_rate_hz": debug_visual_rate_hz,
                         "max_stereo_input_rate_hz": max_stereo_input_rate_hz,
-                        "use_global_position_factors": use_global_position_factors,
                         "max_pending_imu_inputs": max_pending_imu_inputs,
                         "max_pending_image_inputs": max_pending_image_inputs,
                         "health_max_accel_bias_mps2": health_max_accel_bias_mps2,
@@ -289,9 +251,6 @@ def generate_launch_description():
                         "imu_startup_max_accel_std": imu_startup_max_accel_std,
                         "imu_startup_gravity_tolerance": imu_startup_gravity_tolerance,
                         "imu_startup_min_samples": imu_startup_min_samples,
-                        "startup_stationary_anchor_enabled": startup_stationary_anchor_enabled,
-                        "startup_stationary_anchor_std_m": startup_stationary_anchor_std_m,
-                        "startup_stationary_anchor_rate_hz": startup_stationary_anchor_rate_hz,
                         "startup_motion_gyro_threshold_rad_s": startup_motion_gyro_threshold_rad_s,
                         "startup_motion_accel_delta_threshold_mps2": startup_motion_accel_delta_threshold_mps2,
                         "stereo_sync_queue_size": stereo_sync_queue_size,
@@ -306,15 +265,6 @@ def generate_launch_description():
                         "use_sim_time": use_sim_time,
                     }
                 ],
-            ),
-            Node(
-                package="rviz2",
-                executable="rviz2",
-                name="rviz2",
-                output="screen",
-                arguments=["-d", rviz_config],
-                parameters=[{"use_sim_time": use_sim_time}],
-                condition=IfCondition(use_rviz),
             ),
         ]
     )

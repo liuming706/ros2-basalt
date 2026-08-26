@@ -67,8 +67,8 @@ jobs:
             -p left_image_topic:=/cam0/image_raw \
             -p right_image_topic:=/cam1/image_raw \
             -p imu_topic:=/imu0 \
-            -p calib_path:="$GITHUB_WORKSPACE/config/x500_stereo_sim_calib.json" \
-            -p config_path:="$GITHUB_WORKSPACE/config/x500_stereo_sim_safe_config.json" \
+            -p calib_path:="$GITHUB_WORKSPACE/config/example_stereo_calib.json" \
+            -p config_path:="$GITHUB_WORKSPACE/config/example_vio_config.json" \
             -p input_mode:=ros_topics > /tmp/basalt_wrapper_smoke.log 2>&1
           status=$?
           set -e

@@ -67,8 +67,6 @@ BasaltNode::BasaltNode() : rclcpp::Node("basalt_node") {
       declare_parameter<std::string>("accepted_input_bag_path", "");
   accepted_input_bag_cache_mb_ =
       declare_parameter<int>("accepted_input_bag_cache_mb", 256);
-  global_position_topic_ = declare_parameter<std::string>(
-      "global_position_topic", "/basalt/global_position");
   input_mode_ = declare_parameter<std::string>("input_mode", "ros_topics");
   bag_uri_ = declare_parameter<std::string>("bag_uri", "");
   bag_storage_id_ = declare_parameter<std::string>("bag_storage_id", "sqlite3");
@@ -113,12 +111,8 @@ BasaltNode::BasaltNode() : rclcpp::Node("basalt_node") {
       declare_parameter<int>("health_warning_consecutive_states", 20);
   health_recovery_consecutive_states_ =
       declare_parameter<int>("health_recovery_consecutive_states", 30);
-  use_global_position_factors_ =
-      declare_parameter<bool>("use_global_position_factors", false);
   imu_startup_calibration_enabled_ =
       declare_parameter<bool>("imu_startup_calibration_enabled", true);
-  startup_stationary_anchor_enabled_ =
-      declare_parameter<bool>("startup_stationary_anchor_enabled", false);
   image_width_ = declare_parameter<int>("image_width", 1280);
   image_height_ = declare_parameter<int>("image_height", 960);
   stereo_sync_queue_size_ =
@@ -141,10 +135,6 @@ BasaltNode::BasaltNode() : rclcpp::Node("basalt_node") {
       declare_parameter<double>("imu_startup_max_accel_std", 0.25);
   imu_startup_gravity_tolerance_ =
       declare_parameter<double>("imu_startup_gravity_tolerance", 0.75);
-  startup_stationary_anchor_std_m_ =
-      declare_parameter<double>("startup_stationary_anchor_std_m", 0.03);
-  startup_stationary_anchor_rate_hz_ =
-      declare_parameter<double>("startup_stationary_anchor_rate_hz", 5.0);
   startup_motion_gyro_threshold_rad_s_ = declare_parameter<double>(
       "startup_motion_gyro_threshold_rad_s", 0.05);
   startup_motion_accel_delta_threshold_mps2_ = declare_parameter<double>(
@@ -180,11 +170,9 @@ BasaltNode::BasaltNode() : rclcpp::Node("basalt_node") {
   if (imu_startup_min_samples_ < 0) {
     throw std::invalid_argument("imu_startup_min_samples must be >= 0");
   }
-  if (startup_stationary_anchor_std_m_ <= 0.0 ||
-      startup_stationary_anchor_rate_hz_ <= 0.0 ||
-      startup_motion_gyro_threshold_rad_s_ <= 0.0 ||
+  if (startup_motion_gyro_threshold_rad_s_ <= 0.0 ||
       startup_motion_accel_delta_threshold_mps2_ <= 0.0) {
-    throw std::invalid_argument("startup stationary-anchor parameters must be > 0");
+    throw std::invalid_argument("startup motion thresholds must be > 0");
   }
   if (debug_visual_rate_hz_ <= 0.0) {
     throw std::invalid_argument("debug_visual_rate_hz must be > 0");
@@ -262,9 +250,7 @@ BasaltNode::BasaltNode() : rclcpp::Node("basalt_node") {
       imu_expected_gravity_mps2_);
   RCLCPP_INFO(
       get_logger(),
-      "startup stationary anchor: enabled=%s std=%.3fm rate=%.1fHz release_gyro=%.3frad/s release_accel_delta=%.3fm/s^2",
-      startup_stationary_anchor_enabled_ ? "true" : "false",
-      startup_stationary_anchor_std_m_, startup_stationary_anchor_rate_hz_,
+      "startup motion release: gyro=%.3frad/s accel_delta=%.3fm/s^2",
       startup_motion_gyro_threshold_rad_s_,
       startup_motion_accel_delta_threshold_mps2_);
   RCLCPP_INFO(get_logger(),
@@ -352,16 +338,6 @@ BasaltNode::BasaltNode() : rclcpp::Node("basalt_node") {
         imu_subscription_options);
     RCLCPP_INFO(get_logger(), "subscribing to IMU topic: %s",
                 imu_topic_.c_str());
-  }
-
-  if (use_global_position_factors_ && input_mode_ == "ros_topics") {
-    global_position_sub_ =
-        create_subscription<geometry_msgs::msg::PoseWithCovarianceStamped>(
-            global_position_topic_, rclcpp::QoS(20),
-            std::bind(&BasaltNode::globalPositionCallback, this,
-                      std::placeholders::_1));
-    RCLCPP_INFO(get_logger(), "subscribing to global VPC position factors: %s",
-                global_position_topic_.c_str());
   }
 
   odom_pub_ = create_publisher<nav_msgs::msg::Odometry>(
@@ -613,9 +589,9 @@ bool BasaltNode::acceptImageTimestampNs(int64_t candidate_ns,
     return false;
   }
   if (candidate_ns == last_image_t_ns_) {
-    // Some simulator/bridge combinations can emit distinct consecutive stereo
-    // frames with the same header stamp. Keep the sequence strictly monotonic
-    // so Basalt continues ingesting instead of stalling on duplicates.
+    // Some camera bridges emit distinct consecutive frames with the same
+    // header stamp. Keep the sequence strictly monotonic so Basalt continues
+    // ingesting instead of stalling on duplicates.
     accepted_ns = last_image_t_ns_ + 1;
     last_image_t_ns_ = accepted_ns;
     return true;
@@ -789,10 +765,9 @@ void BasaltNode::ingestLoop() {
         process_image = true;
       } else if (have_imu) {
         // Do not let a single unmatched left/right camera component block the
-        // entire VIO ingestion stream. ros_gz_image can occasionally deliver
-        // a duplicate or lose one side of a stereo frame. The old ordering
-        // gate then stopped both IMU and already-paired stereo ingestion
-        // forever, causing all queues to grow and PX4 external vision to die.
+        // entire VIO ingestion stream. A camera transport can deliver a
+        // duplicate or lose one side of a stereo frame. Blocking here would
+        // stop IMU and already-paired stereo ingestion and grow every queue.
         // Basalt has independent timestamped IMU and vision queues, so it is
         // safe to continue feeding IMU while the stereo matcher waits for or
         // discards the orphaned component.
@@ -940,7 +915,6 @@ void BasaltNode::ingestLoop() {
         }
       }
       opt_flow_->input_queue.push(input);
-      maybeAddStartupStationaryAnchor();
       logIngestPushStereo(++next_ingest_push_idx_, image_input,
                           imu_pushes_since_last_image_);
       enqueueAcceptedBagStereo(image_input);
@@ -973,17 +947,12 @@ void BasaltNode::bagInputLoop() {
 
     rclcpp::Serialization<sensor_msgs::msg::Image> image_serializer;
     rclcpp::Serialization<sensor_msgs::msg::Imu> imu_serializer;
-    rclcpp::Serialization<geometry_msgs::msg::PoseWithCovarianceStamped>
-        global_position_serializer;
-
     struct BagEvent {
       int64_t t_ns{0};
       int priority{0};
-      enum class Kind { MonoImage, LeftImage, RightImage, Imu, GlobalPosition } kind{
-          Kind::Imu};
+      enum class Kind { MonoImage, LeftImage, RightImage, Imu } kind{Kind::Imu};
       sensor_msgs::msg::Image image;
       sensor_msgs::msg::Imu imu;
-      geometry_msgs::msg::PoseWithCovarianceStamped global_position;
     };
 
     std::vector<BagEvent> events;
@@ -1038,17 +1007,6 @@ void BasaltNode::bagInputLoop() {
         event.priority = 0;
         event.kind = BagEvent::Kind::Imu;
         event.imu = std::move(msg);
-        events.push_back(std::move(event));
-      } else if (use_global_position_factors_ &&
-                 bag_msg->topic_name == global_position_topic_) {
-        geometry_msgs::msg::PoseWithCovarianceStamped msg;
-        global_position_serializer.deserialize_message(&serialized_msg, &msg);
-        BagEvent event;
-        event.t_ns = rosTimeToNs(msg.header.stamp);
-        if (bag_start_time_ns_ > 0 && event.t_ns < bag_start_time_ns_) continue;
-        event.priority = 3;
-        event.kind = BagEvent::Kind::GlobalPosition;
-        event.global_position = std::move(msg);
         events.push_back(std::move(event));
       }
     }
@@ -1140,11 +1098,6 @@ void BasaltNode::bagInputLoop() {
           imuCallback(
               std::make_shared<sensor_msgs::msg::Imu>(std::move(event.imu)));
           wait_for_accepted_ingest = true;
-          break;
-        case BagEvent::Kind::GlobalPosition:
-          globalPositionCallback(
-              std::make_shared<geometry_msgs::msg::PoseWithCovarianceStamped>(
-                  std::move(event.global_position)));
           break;
       }
       if (bag_preserve_record_order_ && wait_for_accepted_ingest) {
@@ -1376,8 +1329,8 @@ bool BasaltNode::validateCrossStreamTiming(int64_t image_t_ns, int64_t imu_t_ns)
         get_logger(),
         "image/imu timestamps are in different clock domains: image_t_ns=%lld "
         "latest_imu_t_ns=%lld delta_ns=%lld. Basalt requires a shared time "
-        "base across all sensor streams. For the PX4/Gazebo stack, launch "
-        "px4_basalt_bridge with timestamp_mode:=ros and use_sim_time:=true.",
+        "base across all sensor streams. Map source timestamps into one clock "
+        "before publishing the ROS image and IMU messages.",
         static_cast<long long>(image_t_ns), static_cast<long long>(imu_t_ns),
         static_cast<long long>(delta_ns));
   }

@@ -18,7 +18,6 @@ list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 find_package(ament_cmake REQUIRED)
 find_package(Eigen3 REQUIRED)
 find_package(geometry_msgs REQUIRED)
-find_package(message_filters REQUIRED)
 find_package(rclcpp REQUIRED)
 find_package(rosbag2_cpp REQUIRED)
 find_package(rosbag2_storage REQUIRED)
@@ -30,16 +29,8 @@ find_package(cv_bridge REQUIRED)
 find_package(OpenCV REQUIRED COMPONENTS core imgproc)
 find_package(OpenSSL REQUIRED)
 
-option(BASALT_WRAPPER_BUILD_RVIZ_PLUGIN
-  "Build the optional RViz camera-preview display." ON)
 option(BASALT_WRAPPER_BUNDLE_BASALT_LIBRARY
   "Install libbasalt.so with the ROS package for a relocatable install." ON)
-
-if(BASALT_WRAPPER_BUILD_RVIZ_PLUGIN)
-  find_package(pluginlib REQUIRED)
-  find_package(rviz_common REQUIRED)
-  find_package(Qt5 REQUIRED COMPONENTS Widgets)
-endif()
 
 set(BASALT_BUNDLED_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/third_party/basalt")
 set(BASALT_COMMIT "0f3b2b52c807f70ff4e2973ce253c73329eea7bc")
@@ -184,7 +175,6 @@ endif()
 
 ament_target_dependencies(basalt_node
   geometry_msgs
-  message_filters
   rclcpp
   rosbag2_cpp
   rosbag2_storage
@@ -211,107 +201,9 @@ install(TARGETS basalt_node
   DESTINATION lib/${PROJECT_NAME}
 )
 
-add_executable(basalt_nfr_mapper
-  src/basalt_nfr_mapper.cpp
-)
-target_include_directories(basalt_nfr_mapper SYSTEM PRIVATE
-  ${BASALT_HEADER_INCLUDE_DIRS}
-  "${BASALT_THIRDPARTY_DIR}"
-  "${BASALT_VCPKG_INCLUDE_DIR}"
-  "${BASALT_VCPKG_EIGEN_DIR}"
-)
-if(CMAKE_COMPILER_IS_GNUCXX OR CMAKE_CXX_COMPILER_ID MATCHES "Clang")
-  target_compile_options(basalt_nfr_mapper PRIVATE -Wall -Wextra -Wpedantic)
-  if(BASALT_WRAPPER_MARCH)
-    target_compile_options(basalt_nfr_mapper PRIVATE "-march=${BASALT_WRAPPER_MARCH}")
-  endif()
-endif()
-target_link_libraries(basalt_nfr_mapper
-  Eigen3::Eigen
-  Basalt::basalt
-)
-set_target_properties(basalt_nfr_mapper PROPERTIES
-  BUILD_RPATH "${BASALT_BUILD_DIR};${BASALT_VCPKG_LIB_DIR}"
-  INSTALL_RPATH "$ORIGIN/.."
-)
-install(TARGETS basalt_nfr_mapper
-  DESTINATION lib/${PROJECT_NAME}
-)
-
 if(BASALT_WRAPPER_BUNDLE_BASALT_LIBRARY)
   install(FILES "${BASALT_LIBRARY}" DESTINATION lib)
 endif()
-
-if(BASALT_WRAPPER_BUILD_RVIZ_PLUGIN)
-  add_library(camera_preview_display SHARED
-    src/camera_preview_display.cpp
-    include/basalt_wrapper/camera_preview_display.hpp
-  )
-  set_target_properties(camera_preview_display PROPERTIES AUTOMOC ON)
-  target_include_directories(camera_preview_display PRIVATE
-    "${CMAKE_CURRENT_SOURCE_DIR}/include"
-  )
-  ament_target_dependencies(camera_preview_display
-    cv_bridge
-    pluginlib
-    rclcpp
-    rviz_common
-    sensor_msgs
-  )
-  target_link_libraries(camera_preview_display
-    Qt5::Widgets
-    ${OpenCV_LIBS}
-  )
-  pluginlib_export_plugin_description_file(rviz_common rviz_plugins.xml)
-
-  install(TARGETS camera_preview_display
-    ARCHIVE DESTINATION lib
-    LIBRARY DESTINATION lib
-    RUNTIME DESTINATION bin
-  )
-endif()
-
-install(PROGRAMS
-  scripts/euroc_to_rosbag2.py
-  DESTINATION lib/${PROJECT_NAME}
-  RENAME euroc_to_rosbag2
-)
-
-install(PROGRAMS
-  scripts/euroc_replay_node.py
-  DESTINATION lib/${PROJECT_NAME}
-  RENAME euroc_replay_node
-)
-
-install(PROGRAMS
-  scripts/euroc_groundtruth_publisher.py
-  DESTINATION lib/${PROJECT_NAME}
-  RENAME euroc_groundtruth_publisher
-)
-
-install(PROGRAMS
-  scripts/compare_basalt_truth_offline.py
-  DESTINATION lib/${PROJECT_NAME}
-  RENAME compare_basalt_truth_offline
-)
-
-install(PROGRAMS
-  scripts/gz_ground_truth_odometry.py
-  DESTINATION lib/${PROJECT_NAME}
-  RENAME gz_ground_truth_odometry
-)
-
-install(PROGRAMS
-  scripts/odom_from_rosbag2_to_tum.py
-  DESTINATION lib/${PROJECT_NAME}
-  RENAME odom_from_rosbag2_to_tum
-)
-
-install(PROGRAMS
-  scripts/verify_sim_vio_calibration.py
-  DESTINATION lib/${PROJECT_NAME}
-  RENAME verify_sim_vio_calibration
-)
 
 install(DIRECTORY launch
   DESTINATION share/${PROJECT_NAME}
@@ -319,16 +211,11 @@ install(DIRECTORY launch
   PATTERN "*.pyc" EXCLUDE
 )
 
-install(DIRECTORY config
-  DESTINATION share/${PROJECT_NAME}
-)
-
-install(DIRECTORY params
-  DESTINATION share/${PROJECT_NAME}
-)
-
-install(DIRECTORY rviz
-  DESTINATION share/${PROJECT_NAME}
+install(FILES
+  config/README.md
+  config/example_stereo_calib.json
+  config/example_vio_config.json
+  DESTINATION share/${PROJECT_NAME}/config
 )
 
 install(FILES
@@ -369,7 +256,7 @@ if(BUILD_TESTING)
   ament_lint_cmake(CMakeLists.txt cmake)
   ament_pep257(launch scripts test)
   ament_add_pytest_test(public_assets test/test_public_assets.py)
-  ament_xmllint(package.xml rviz_plugins.xml)
+  ament_xmllint(package.xml)
 endif()
 
 ament_package()

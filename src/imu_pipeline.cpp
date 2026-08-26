@@ -94,10 +94,7 @@ void BasaltNode::applyStartupImuCompensation(Eigen::Vector3d &gyro,
         imu_startup_bias_ready_ = true;
         startup_stationary_accel_reference_ =
             mean_accel - imu_startup_accel_bias_;
-        // The public zero-motion clamp/rebase is always active through
-        // takeoff detection. Internal global-position factors are optional:
-        // repeated pseudo-measurements made the simulator's bias state
-        // unobservable and must not be enabled by default.
+        // Keep the public pose stable until sustained motion begins.
         startup_stationary_phase_active_.store(true);
         RCLCPP_INFO(
             get_logger(),
@@ -127,10 +124,8 @@ void BasaltNode::applyStartupImuCompensation(Eigen::Vector3d &gyro,
     gyro -= imu_startup_gyro_bias_;
     accel -= imu_startup_accel_bias_;
 
-    // Keep the zero-motion anchor only through the initial stationary phase.
-    // A few isolated simulated IMU spikes must not release it, while motor
-    // startup / takeoff produces sustained angular rate or a clear change in
-    // the gravity vector and permanently releases the constraint.
+    // A few isolated IMU spikes must not release the stationary phase. Real
+    // motion produces sustained angular rate or a clear gravity-vector change.
     if (startup_stationary_phase_active_) {
       const bool moving =
           gyro.norm() > startup_motion_gyro_threshold_rad_s_ ||
@@ -155,45 +150,13 @@ void BasaltNode::applyStartupImuCompensation(Eigen::Vector3d &gyro,
         startup_stationary_phase_active_.store(false);
         RCLCPP_INFO(
             get_logger(),
-            "released startup stationary clamp after sustained motion gyro_norm=%.4f accel_delta=%.4f anchors=%zu position_rebase=[%.3f %.3f %.3f] velocity_rebase=[%.3f %.3f %.3f]",
+            "released startup stationary clamp after sustained motion gyro_norm=%.4f accel_delta=%.4f position_rebase=[%.3f %.3f %.3f] velocity_rebase=[%.3f %.3f %.3f]",
             gyro.norm(),
             (accel - startup_stationary_accel_reference_).norm(),
-            startup_anchors_added_, raw_translation.x(), raw_translation.y(),
-            raw_translation.z(), raw_velocity.x(), raw_velocity.y(),
-            raw_velocity.z());
+            raw_translation.x(), raw_translation.y(), raw_translation.z(),
+            raw_velocity.x(), raw_velocity.y(), raw_velocity.z());
       }
     }
-  }
-}
-
-void BasaltNode::maybeAddStartupStationaryAnchor() {
-  if (!startup_stationary_anchor_enabled_ ||
-      !startup_stationary_phase_active_.load() || !vio_) {
-    return;
-  }
-
-  const int64_t state_t_ns = latest_published_state_t_ns_.load();
-  if (state_t_ns <= 0) return;
-  const int64_t interval_ns = static_cast<int64_t>(
-      1e9 / startup_stationary_anchor_rate_hz_);
-  if (last_startup_anchor_t_ns_ > 0 &&
-      state_t_ns - last_startup_anchor_t_ns_ < interval_ns) {
-    return;
-  }
-
-  auto measurement = std::make_shared<basalt::GlobalPositionMeasurement>();
-  measurement->t_ns = state_t_ns;
-  measurement->position.setZero();
-  measurement->covariance = Eigen::Matrix3d::Identity() *
-                            (startup_stationary_anchor_std_m_ *
-                             startup_stationary_anchor_std_m_);
-  vio_->addGlobalPositionMeasurement(measurement);
-  last_startup_anchor_t_ns_ = state_t_ns;
-  ++startup_anchors_added_;
-  if (startup_anchors_added_ <= 3 || startup_anchors_added_ % 25 == 0) {
-    RCLCPP_INFO(get_logger(),
-                "added startup stationary position anchor #%zu t_ns=%lld",
-                startup_anchors_added_, static_cast<long long>(state_t_ns));
   }
 }
 
@@ -249,51 +212,4 @@ void BasaltNode::imuCallback(const sensor_msgs::msg::Imu::SharedPtr msg) {
         msg->linear_acceleration.z);
   }
   enqueueImuInput(PendingImuInput{input_t_ns, msg, seq, imu_topic_});
-}
-
-void BasaltNode::globalPositionCallback(
-    const geometry_msgs::msg::PoseWithCovarianceStamped::SharedPtr msg) {
-  if (shutting_down_ || !vio_ || !use_global_position_factors_) return;
-
-  const int64_t t_ns = rosTimeToNs(msg->header.stamp);
-  Eigen::Vector3d position(msg->pose.pose.position.x,
-                           msg->pose.pose.position.y,
-                           msg->pose.pose.position.z);
-  {
-    // VPC observes the public, startup-rebased odometry frame. Convert its
-    // target back into Basalt's internal frame before creating the factor.
-    std::lock_guard<std::mutex> lock(latest_state_mutex_);
-    if (startup_rebase_ready_) position += startup_rebase_translation_;
-  }
-  Eigen::Matrix3d covariance;
-  covariance << msg->pose.covariance[0], msg->pose.covariance[1],
-      msg->pose.covariance[2], msg->pose.covariance[6],
-      msg->pose.covariance[7], msg->pose.covariance[8],
-      msg->pose.covariance[12], msg->pose.covariance[13],
-      msg->pose.covariance[14];
-
-  if (t_ns <= 0 || !position.allFinite() || !covariance.allFinite() ||
-      covariance.diagonal().minCoeff() <= 0.0) {
-    ++global_positions_rejected_;
-    RCLCPP_WARN(get_logger(),
-                "rejected invalid VPC global-position factor count=%zu",
-                global_positions_rejected_);
-    return;
-  }
-
-  auto measurement = std::make_shared<basalt::GlobalPositionMeasurement>();
-  measurement->t_ns = t_ns;
-  measurement->position = position;
-  measurement->covariance = covariance;
-  vio_->addGlobalPositionMeasurement(measurement);
-  ++global_positions_received_;
-
-  if (diagnostics_log_file_.is_open()) {
-    std::lock_guard<std::mutex> lock(diagnostics_log_mutex_);
-    diagnostics_log_file_ << "global_position," << t_ns << ","
-                          << steadyNowNs() << "," << position.x() << ","
-                          << position.y() << "," << position.z() << ","
-                          << covariance(0, 0) << "," << covariance(1, 1)
-                          << "," << covariance(2, 2) << "\n";
-  }
 }

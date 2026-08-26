@@ -25,7 +25,7 @@ simulator.
 - Live-topic and deterministic rosbag2 modes
 - Pose, odometry, path, tracking, and health outputs
 - Bounded queues and ordered camera/IMU delivery
-- Optional RViz visualization and accepted-input recording
+- Optional debug visuals and accepted-input recording
 
 Use it on a drone, rover, handheld rig, simulator, or dataset player. Vehicle
 control and global navigation belong in downstream packages.
@@ -107,8 +107,7 @@ ros2 launch basalt_wrapper basalt_node.launch.py \
   right_image_topic:=/cam1/image_raw \
   imu_topic:=/imu0 \
   calib_path:=/data/calibration.json \
-  config_path:=/data/vio_config.json \
-  use_rviz:=false
+  config_path:=/data/vio_config.json
 ```
 
 Direct bag mode orders measurements by sensor timestamp and avoids DDS playback
@@ -119,8 +118,9 @@ with `accepted_input_bag_path`.
 
 A real calibration must describe the actual camera intrinsics, stereo
 extrinsics, IMU-to-camera transform, clock offset, IMU rate, noise density, and
-bias random walk. The files in [`config/`](config/) are examples only. See the
-[configuration notes](config/README.md) before adapting one.
+bias random walk. The two files in [`config/`](config/) are generic smoke-test
+fixtures only. See the [configuration notes](config/README.md) before adapting
+them.
 
 Useful runtime controls include:
 
@@ -136,15 +136,10 @@ List every available setting with:
 ros2 launch basalt_wrapper basalt_node.launch.py --show-args
 ```
 
-Optional global-position factors are disabled by default. Enable them only when
-another localization system publishes compatible
-`geometry_msgs/msg/PoseWithCovarianceStamped` measurements.
-
 ## Build options
 
 | CMake option | Default | Purpose |
 |---|---:|---|
-| `BASALT_WRAPPER_BUILD_RVIZ_PLUGIN` | `ON` | Build the RViz camera preview |
 | `BASALT_WRAPPER_BUNDLE_BASALT_LIBRARY` | `ON` | Install `libbasalt.so` with the package |
 | `BASALT_WRAPPER_MARCH` | detected | Match Basalt's compiled architecture |
 

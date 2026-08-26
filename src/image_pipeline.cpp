@@ -318,8 +318,8 @@ void BasaltNode::enqueueRateSelectedStereoLocked(PendingImageInput input) {
   // One period of reorder look-ahead allows the matching exposure from the
   // other DDS image stream to arrive before a slot is finalized. The selected
   // image itself remains constrained to +/- half a period around the slot and
-  // keeps its original sensor timestamp. With redundant simulator exposures,
-  // selected gaps stay close to the 50 ms estimator cadence.
+  // keeps its original sensor timestamp. With a higher-rate camera source,
+  // selected gaps stay close to the requested estimator cadence.
   while (latest_stereo_candidate_t_ns_ >=
          next_stereo_input_t_ns_ + reorder_horizon_ns) {
     const int64_t window_start =
@@ -345,8 +345,8 @@ void BasaltNode::enqueueRateSelectedStereoLocked(PendingImageInput input) {
       }
     }
 
-    // Rendering / DDS can occasionally omit every ideal-window exposure even
-    // though the redundant source has already supplied a later synchronized
+    // Transport can occasionally omit every ideal-window exposure even though
+    // the source has already supplied a later synchronized
     // pair. Use the closest unused real pair rather than skipping an estimator
     // slot. Its original timestamp remains intact; no frame is duplicated or
     // retimestamped.
@@ -383,9 +383,8 @@ void BasaltNode::enqueueStereoComponent(PendingStereoComponent component,
                                         bool is_left) {
   // Stereo observations must represent the same exposure.  A 30 ms window
   // can pair adjacent frames at 60 Hz after one bridge message is dropped,
-  // turning vehicle motion into false disparity.  Gazebo's two cameras share
-  // the simulation clock and normally have identical stamps; retain 1 ms only
-  // for transport / timestamp quantization tolerance.
+  // turning motion into false disparity. Synchronized cameras normally have
+  // identical stamps; retain 1 ms for transport or timestamp quantization.
   constexpr int64_t kStereoMatchToleranceNs = 1 * 1000 * 1000;  // 1 ms
 
   const int64_t t_ns = imageTimestampNs(component.msg->header.stamp);
@@ -407,7 +406,7 @@ void BasaltNode::enqueueStereoComponent(PendingStereoComponent component,
   own_map[t_ns] = std::move(component);
 
   // A dropped or duplicated camera component must not remain forever. Keep a
-  // short timestamp window and a hard size bound so long simulations cannot
+  // short timestamp window and a hard size bound so long sessions cannot
   // accumulate orphaned full-resolution images or slow stereo lookup.
   constexpr int64_t kStereoRetentionNs = 200 * 1000 * 1000;  // 200 ms
   const int64_t oldest_useful_t_ns = t_ns - kStereoRetentionNs;

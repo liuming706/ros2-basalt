@@ -7,9 +7,10 @@ can optionally install a copy of `libbasalt.so`. The tested source revision is
 `0f3b2b52c807f70ff4e2973ce253c73329eea7bc` from
 <https://github.com/VladyslavUsenko/basalt>.
 
-The build applies `patches/basalt_global_position_factors.patch`. Those wrapper
-integration changes are distributed under the same BSD 3-Clause terms as the
-surrounding Basalt source.
+The build applies `patches/basalt_ros2_compat.patch`. It corrects the upstream
+accelerometer/gyroscope bias-prior state indices and permits clean estimator
+shutdown before the first IMU sample. These changes are distributed under the
+same BSD 3-Clause terms as the surrounding Basalt source.
 
 Basalt is distributed under the BSD 3-Clause License:
 
