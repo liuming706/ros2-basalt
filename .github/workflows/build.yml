@@ -12,14 +12,12 @@ jobs:
     runs-on: ubuntu-22.04
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
-      - name: Setup ROS 2 Humble
-        uses: ros-tooling/setup-ros@v0.7
-        with:
-          required-ros-distributions: humble
+      - name: Configure ROS package repositories
+        uses: ros-tooling/setup-ros@0.7.19
 
-      - name: Install system dependencies
+      - name: Install ROS 2 Humble and build tools
         run: |
           sudo apt-get update
           sudo apt-get install -y \
@@ -27,7 +25,8 @@ jobs:
             ninja-build \
             python3-pip \
             python3-colcon-common-extensions \
-            python3-rosdep
+            python3-rosdep \
+            ros-humble-ros-base
 
       - name: Install modern CMake
         run: |
