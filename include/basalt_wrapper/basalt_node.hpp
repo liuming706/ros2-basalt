@@ -207,7 +207,7 @@ class BasaltNode final : public rclcpp::Node {
   std::string marg_data_output_path_;
   std::string accepted_input_bag_path_;
   int accepted_input_bag_cache_mb_{256};
-  std::string global_position_topic_{"/geo/vio_position_measurement"};
+  std::string global_position_topic_{"/basalt/global_position"};
   std::string input_mode_{"ros_topics"};
   std::string bag_uri_;
   std::string bag_storage_id_{"sqlite3"};
@@ -225,7 +225,7 @@ class BasaltNode final : public rclcpp::Node {
   bool use_header_timestamps_{true};
   bool publish_debug_visuals_{false};
   bool publish_replay_inputs_{false};
-  bool use_global_position_factors_{true};
+  bool use_global_position_factors_{false};
   bool imu_startup_calibration_enabled_{true};
   bool startup_stationary_anchor_enabled_{false};
   std::atomic<bool> shutting_down_{false};

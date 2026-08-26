@@ -288,10 +288,30 @@ def main():
         # independent transport worker and pairing remains timestamp-exact.
         hardware_checks = (
             ("hardware_baseline", baseline, 0.075, 1e-6),
-            ("hardware_hfov_deg", math.degrees(camera_specs["left_camera_link"]["hfov"]), 86.0, 1e-6),
-            ("hardware_width_per_eye", float(camera_specs["left_camera_link"]["width"]), 1280.0, 0.0),
-            ("hardware_height_per_eye", float(camera_specs["left_camera_link"]["height"]), 800.0, 0.0),
-            ("navigation_camera_source_rate", camera_specs["left_camera_link"]["rate"], 120.0, 0.0),
+            (
+                "hardware_hfov_deg",
+                math.degrees(camera_specs["left_camera_link"]["hfov"]),
+                86.0,
+                1e-6,
+            ),
+            (
+                "hardware_width_per_eye",
+                float(camera_specs["left_camera_link"]["width"]),
+                1280.0,
+                0.0,
+            ),
+            (
+                "hardware_height_per_eye",
+                float(camera_specs["left_camera_link"]["height"]),
+                800.0,
+                0.0,
+            ),
+            (
+                "navigation_camera_source_rate",
+                camera_specs["left_camera_link"]["rate"],
+                120.0,
+                0.0,
+            ),
         )
         for label, actual, expected, tolerance in hardware_checks:
             check_ok = abs(actual - expected) <= tolerance
@@ -308,6 +328,102 @@ def main():
             f"left={left} right={right}"
         )
         ok &= stereo_spec_ok
+
+    model = model_root.find("./model")
+    model_name = "" if model is None else str(model.get("name", ""))
+    expects_x500_camera_payload = model_name in (
+        "x500_stereo_downward",
+        "standard_vtol_stereo_cam",
+    )
+    if expects_x500_camera_payload:
+        print("Nadir imaging")
+        nadir_sensor = model_root.find(
+            ".//link[@name='downward_camera_link']/sensor[@name='downward_camera']"
+        )
+        if nadir_sensor is None:
+            print("  FAIL missing downward_camera sensor")
+            ok = False
+        else:
+            nadir_pose = pose_values(nadir_sensor.find("pose"))
+            nadir_checks = (
+                ("nadir_sensor_x", nadir_pose[0], 0.0, 1e-9),
+                ("nadir_sensor_y", nadir_pose[1], 0.0, 1e-9),
+                ("nadir_sensor_z", nadir_pose[2], 0.0, 1e-9),
+                ("nadir_sensor_roll", nadir_pose[3], 0.0, 1e-9),
+                ("nadir_sensor_pitch", nadir_pose[4], math.pi / 2.0, 1e-9),
+                ("nadir_sensor_yaw", nadir_pose[5], 0.0, 1e-9),
+                (
+                    "nadir_hfov_deg",
+                    math.degrees(float(nadir_sensor.findtext("./camera/horizontal_fov"))),
+                    60.0,
+                    1e-6,
+                ),
+                (
+                    "nadir_width",
+                    float(nadir_sensor.findtext("./camera/image/width")),
+                    752.0,
+                    0.0,
+                ),
+                (
+                    "nadir_height",
+                    float(nadir_sensor.findtext("./camera/image/height")),
+                    480.0,
+                    0.0,
+                ),
+                (
+                    "nadir_source_rate",
+                    float(nadir_sensor.findtext("update_rate")),
+                    20.0,
+                    0.0,
+                ),
+                (
+                    "nadir_visibility_mask",
+                    float(nadir_sensor.findtext("./camera/visibility_mask")),
+                    4294967293.0,
+                    0.0,
+                ),
+            )
+            for label, actual, expected, tolerance in nadir_checks:
+                check_ok = abs(actual - expected) <= tolerance
+                print(
+                    f"  {'OK' if check_ok else 'FAIL'} {label}: "
+                    f"actual={actual:.10g} required={expected:.10g}"
+                )
+                ok &= check_ok
+
+        nadir_joints = {
+            joint.get("name"): joint
+            for joint in model_root.findall(".//joint")
+            if joint.get("name")
+            in (
+                "DownwardGimbalRollJoint",
+                "DownwardGimbalPitchJoint",
+                "DownwardCameraJoint",
+            )
+        }
+        expected_joint_poses = {
+            "DownwardGimbalRollJoint": [0.0, 0.0, -0.20, 0.0, 0.0, 0.0],
+            "DownwardGimbalPitchJoint": [0.0] * 6,
+            "DownwardCameraJoint": [0.0] * 6,
+        }
+        for joint_name, expected_pose in expected_joint_poses.items():
+            joint = nadir_joints.get(joint_name)
+            if joint is None:
+                print(f"  FAIL missing {joint_name}")
+                ok = False
+                continue
+            fixed_ok = joint.get("type") == "fixed"
+            pose_ok = all(
+                abs(actual - expected) <= 1e-9
+                for actual, expected in zip(
+                    pose_values(joint.find("pose")), expected_pose
+                )
+            )
+            print(
+                f"  {'OK' if fixed_ok and pose_ok else 'FAIL'} {joint_name}: "
+                f"type={joint.get('type')} pose={pose_values(joint.find('pose'))}"
+            )
+            ok &= fixed_ok and pose_ok
 
     sensor = imu_root.find(".//sensor[@name='imu_sensor']")
     if sensor is None:

@@ -57,6 +57,7 @@ def generate_launch_description():
     path_frame_id = LaunchConfiguration("path_frame_id")
     body_frame_id = LaunchConfiguration("body_frame_id")
     max_path_length = LaunchConfiguration("max_path_length")
+    path_publish_stride = LaunchConfiguration("path_publish_stride")
     use_imu = LaunchConfiguration("use_imu")
     use_double = LaunchConfiguration("use_double")
     use_camera_info_calibration = LaunchConfiguration("use_camera_info_calibration")
@@ -67,8 +68,55 @@ def generate_launch_description():
     debug_visual_rate_hz = LaunchConfiguration("debug_visual_rate_hz")
     max_stereo_input_rate_hz = LaunchConfiguration("max_stereo_input_rate_hz")
     use_global_position_factors = LaunchConfiguration("use_global_position_factors")
+    max_pending_imu_inputs = LaunchConfiguration("max_pending_imu_inputs")
+    max_pending_image_inputs = LaunchConfiguration("max_pending_image_inputs")
+    health_max_accel_bias_mps2 = LaunchConfiguration(
+        "health_max_accel_bias_mps2"
+    )
+    health_max_gyro_bias_rad_s = LaunchConfiguration(
+        "health_max_gyro_bias_rad_s"
+    )
+    health_max_speed_mps = LaunchConfiguration("health_max_speed_mps")
+    health_warning_accel_bias_mps2 = LaunchConfiguration(
+        "health_warning_accel_bias_mps2"
+    )
+    health_warning_accel_bias_slope_mps3 = LaunchConfiguration(
+        "health_warning_accel_bias_slope_mps3"
+    )
+    health_fault_consecutive_states = LaunchConfiguration(
+        "health_fault_consecutive_states"
+    )
+    health_warning_consecutive_states = LaunchConfiguration(
+        "health_warning_consecutive_states"
+    )
+    health_recovery_consecutive_states = LaunchConfiguration(
+        "health_recovery_consecutive_states"
+    )
     imu_startup_calibration_enabled = LaunchConfiguration(
         "imu_startup_calibration_enabled"
+    )
+    imu_startup_calibration_sec = LaunchConfiguration("imu_startup_calibration_sec")
+    imu_expected_gravity_mps2 = LaunchConfiguration("imu_expected_gravity_mps2")
+    imu_startup_max_gyro_std = LaunchConfiguration("imu_startup_max_gyro_std")
+    imu_startup_max_accel_std = LaunchConfiguration("imu_startup_max_accel_std")
+    imu_startup_gravity_tolerance = LaunchConfiguration(
+        "imu_startup_gravity_tolerance"
+    )
+    imu_startup_min_samples = LaunchConfiguration("imu_startup_min_samples")
+    startup_stationary_anchor_enabled = LaunchConfiguration(
+        "startup_stationary_anchor_enabled"
+    )
+    startup_stationary_anchor_std_m = LaunchConfiguration(
+        "startup_stationary_anchor_std_m"
+    )
+    startup_stationary_anchor_rate_hz = LaunchConfiguration(
+        "startup_stationary_anchor_rate_hz"
+    )
+    startup_motion_gyro_threshold_rad_s = LaunchConfiguration(
+        "startup_motion_gyro_threshold_rad_s"
+    )
+    startup_motion_accel_delta_threshold_mps2 = LaunchConfiguration(
+        "startup_motion_accel_delta_threshold_mps2"
     )
     stereo_sync_queue_size = LaunchConfiguration("stereo_sync_queue_size")
     image_width = LaunchConfiguration("image_width")
@@ -97,7 +145,7 @@ def generate_launch_description():
             DeclareLaunchArgument("accepted_input_bag_path", default_value=""),
             DeclareLaunchArgument("accepted_input_bag_cache_mb", default_value="256"),
             DeclareLaunchArgument(
-                "global_position_topic", default_value="/geo/vio_position_measurement"
+                "global_position_topic", default_value="/basalt/global_position"
             ),
             DeclareLaunchArgument("input_mode", default_value="ros_topics"),
             DeclareLaunchArgument("bag_uri", default_value=""),
@@ -108,6 +156,7 @@ def generate_launch_description():
             DeclareLaunchArgument("path_frame_id", default_value="basalt_world"),
             DeclareLaunchArgument("body_frame_id", default_value="basalt_body"),
             DeclareLaunchArgument("max_path_length", default_value="10000"),
+            DeclareLaunchArgument("path_publish_stride", default_value="10"),
             DeclareLaunchArgument("use_imu", default_value="true"),
             DeclareLaunchArgument("use_double", default_value="true"),
             DeclareLaunchArgument("use_camera_info_calibration", default_value="false"),
@@ -117,9 +166,50 @@ def generate_launch_description():
             DeclareLaunchArgument("publish_replay_inputs", default_value="false"),
             DeclareLaunchArgument("debug_visual_rate_hz", default_value="5.0"),
             DeclareLaunchArgument("max_stereo_input_rate_hz", default_value="0.0"),
-            DeclareLaunchArgument("use_global_position_factors", default_value="true"),
+            DeclareLaunchArgument("use_global_position_factors", default_value="false"),
+            DeclareLaunchArgument("max_pending_imu_inputs", default_value="2000"),
+            DeclareLaunchArgument("max_pending_image_inputs", default_value="250"),
+            DeclareLaunchArgument("health_max_accel_bias_mps2", default_value="0.75"),
+            DeclareLaunchArgument("health_max_gyro_bias_rad_s", default_value="0.03"),
+            DeclareLaunchArgument("health_max_speed_mps", default_value="45.0"),
+            DeclareLaunchArgument(
+                "health_warning_accel_bias_mps2", default_value="0.35"
+            ),
+            DeclareLaunchArgument(
+                "health_warning_accel_bias_slope_mps3", default_value="0.03"
+            ),
+            DeclareLaunchArgument("health_fault_consecutive_states", default_value="3"),
+            DeclareLaunchArgument(
+                "health_warning_consecutive_states", default_value="20"
+            ),
+            DeclareLaunchArgument(
+                "health_recovery_consecutive_states", default_value="30"
+            ),
             DeclareLaunchArgument(
                 "imu_startup_calibration_enabled", default_value="true"
+            ),
+            DeclareLaunchArgument("imu_startup_calibration_sec", default_value="3.0"),
+            DeclareLaunchArgument("imu_expected_gravity_mps2", default_value="9.81"),
+            DeclareLaunchArgument("imu_startup_max_gyro_std", default_value="0.02"),
+            DeclareLaunchArgument("imu_startup_max_accel_std", default_value="0.25"),
+            DeclareLaunchArgument(
+                "imu_startup_gravity_tolerance", default_value="0.75"
+            ),
+            DeclareLaunchArgument("imu_startup_min_samples", default_value="200"),
+            DeclareLaunchArgument(
+                "startup_stationary_anchor_enabled", default_value="false"
+            ),
+            DeclareLaunchArgument(
+                "startup_stationary_anchor_std_m", default_value="0.03"
+            ),
+            DeclareLaunchArgument(
+                "startup_stationary_anchor_rate_hz", default_value="5.0"
+            ),
+            DeclareLaunchArgument(
+                "startup_motion_gyro_threshold_rad_s", default_value="0.05"
+            ),
+            DeclareLaunchArgument(
+                "startup_motion_accel_delta_threshold_mps2", default_value="0.50"
             ),
             DeclareLaunchArgument("stereo_sync_queue_size", default_value="1000"),
             DeclareLaunchArgument("image_width", default_value="1280"),
@@ -171,6 +261,7 @@ def generate_launch_description():
                         "path_frame_id": path_frame_id,
                         "body_frame_id": body_frame_id,
                         "max_path_length": max_path_length,
+                        "path_publish_stride": path_publish_stride,
                         "use_imu": use_imu,
                         "use_double": use_double,
                         "use_camera_info_calibration": use_camera_info_calibration,
@@ -181,7 +272,28 @@ def generate_launch_description():
                         "debug_visual_rate_hz": debug_visual_rate_hz,
                         "max_stereo_input_rate_hz": max_stereo_input_rate_hz,
                         "use_global_position_factors": use_global_position_factors,
+                        "max_pending_imu_inputs": max_pending_imu_inputs,
+                        "max_pending_image_inputs": max_pending_image_inputs,
+                        "health_max_accel_bias_mps2": health_max_accel_bias_mps2,
+                        "health_max_gyro_bias_rad_s": health_max_gyro_bias_rad_s,
+                        "health_max_speed_mps": health_max_speed_mps,
+                        "health_warning_accel_bias_mps2": health_warning_accel_bias_mps2,
+                        "health_warning_accel_bias_slope_mps3": health_warning_accel_bias_slope_mps3,
+                        "health_fault_consecutive_states": health_fault_consecutive_states,
+                        "health_warning_consecutive_states": health_warning_consecutive_states,
+                        "health_recovery_consecutive_states": health_recovery_consecutive_states,
                         "imu_startup_calibration_enabled": imu_startup_calibration_enabled,
+                        "imu_startup_calibration_sec": imu_startup_calibration_sec,
+                        "imu_expected_gravity_mps2": imu_expected_gravity_mps2,
+                        "imu_startup_max_gyro_std": imu_startup_max_gyro_std,
+                        "imu_startup_max_accel_std": imu_startup_max_accel_std,
+                        "imu_startup_gravity_tolerance": imu_startup_gravity_tolerance,
+                        "imu_startup_min_samples": imu_startup_min_samples,
+                        "startup_stationary_anchor_enabled": startup_stationary_anchor_enabled,
+                        "startup_stationary_anchor_std_m": startup_stationary_anchor_std_m,
+                        "startup_stationary_anchor_rate_hz": startup_stationary_anchor_rate_hz,
+                        "startup_motion_gyro_threshold_rad_s": startup_motion_gyro_threshold_rad_s,
+                        "startup_motion_accel_delta_threshold_mps2": startup_motion_accel_delta_threshold_mps2,
                         "stereo_sync_queue_size": stereo_sync_queue_size,
                         "image_width": image_width,
                         "image_height": image_height,

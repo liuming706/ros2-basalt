@@ -4,6 +4,10 @@ max-line-length = 120
 # plugins installed globally. Docstrings and copyright are checked separately
 # by ament_pep257 and ament_copyright.
 select = E,F,W,C90
-extend-ignore = E203,W503
+# ROS setup actions install optional Flake8 plugins into the global Python
+# environment. Explicitly ignore those plugin families here; docstrings are
+# checked by ament_pep257, while import and quote style are formatter choices
+# rather than build correctness checks.
+extend-ignore = E203,W503,A,B,CNL,D,I,Q
 per-file-ignores =
     scripts/track_stack_resources.py:E402,E501

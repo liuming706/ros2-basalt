@@ -31,6 +31,7 @@
 
 import importlib.util
 import json
+import re
 import subprocess
 from pathlib import Path
 
@@ -97,7 +98,25 @@ def test_launch_description_exposes_core_sensor_contract():
         "config_path",
         "input_mode",
         "bag_uri",
+        "max_pending_imu_inputs",
+        "max_pending_image_inputs",
+        "health_max_speed_mps",
+        "imu_startup_calibration_enabled",
     } <= argument_names
+
+
+def test_optional_global_position_input_has_generic_disabled_default():
+    launch_text = (PACKAGE_ROOT / "launch" / "basalt_node.launch.py").read_text(
+        encoding="utf-8"
+    )
+    node_text = (PACKAGE_ROOT / "src" / "basalt_node_core.cpp").read_text(
+        encoding="utf-8"
+    )
+
+    assert '"global_position_topic", default_value="/basalt/global_position"' in launch_text
+    assert '"use_global_position_factors", default_value="false"' in launch_text
+    assert '"global_position_topic", "/basalt/global_position"' in node_text
+    assert 'declare_parameter<bool>("use_global_position_factors", false)' in node_text
 
 
 def test_dependency_bootstrap_script_has_valid_shell_syntax():
@@ -113,6 +132,27 @@ def test_basalt_integration_patch_is_present_and_well_formed():
     assert content.startswith("diff --git ")
     assert "GlobalPositionMeasurement" in content
     assert "Finished VIOFilter before first IMU" in content
+
+
+def test_basalt_bias_priors_target_the_correct_state_blocks():
+    patch = PACKAGE_ROOT / "patches" / "basalt_global_position_factors.patch"
+    content = patch.read_text(encoding="utf-8")
+
+    # PoseVelBiasState increments store gyro bias at offset 9 and
+    # accelerometer bias at offset 12. This guards against swapping the two
+    # independent initialization weights in either marginalization mode.
+    assert re.search(
+        r"^[ +]\s+.*segment<3>\(12\).*\n"
+        r"^[ +]\s+.*vio_init_ba_weight.*$",
+        content,
+        re.MULTILINE,
+    )
+    assert re.search(
+        r"^[ +]\s+.*segment<3>\(9\).*\n"
+        r"^[ +]\s+.*vio_init_bg_weight.*$",
+        content,
+        re.MULTILINE,
+    )
 
 
 def test_public_files_do_not_contain_developer_home_paths():

@@ -89,7 +89,16 @@ void BasaltNode::estimatorOutputLoop() {
 
     const double accel_bias_norm = state->bias_accel.norm();
     const double gyro_bias_norm = state->bias_gyro.norm();
-    const double speed_norm = state->vel_w_i.norm();
+    // During the known stationary startup phase the public motion is clamped
+    // to zero, then rebased at the first sustained physical motion. Evaluate
+    // the same velocity that is published to PX4; the raw gauge can drift in
+    // a long sequence of identical stationary images without representing a
+    // real vehicle-speed fault.
+    Eigen::Vector3d health_translation;
+    Eigen::Vector3d health_velocity;
+    startupAdjustedMotion(state->T_w_i.translation(), state->vel_w_i,
+                          health_translation, health_velocity);
+    const double speed_norm = health_velocity.norm();
     const bool finite = state->T_w_i.translation().allFinite() &&
                         state->vel_w_i.allFinite() &&
                         state->bias_accel.allFinite() &&

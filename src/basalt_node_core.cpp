@@ -68,7 +68,7 @@ BasaltNode::BasaltNode() : rclcpp::Node("basalt_node") {
   accepted_input_bag_cache_mb_ =
       declare_parameter<int>("accepted_input_bag_cache_mb", 256);
   global_position_topic_ = declare_parameter<std::string>(
-      "global_position_topic", "/geo/vio_position_measurement");
+      "global_position_topic", "/basalt/global_position");
   input_mode_ = declare_parameter<std::string>("input_mode", "ros_topics");
   bag_uri_ = declare_parameter<std::string>("bag_uri", "");
   bag_storage_id_ = declare_parameter<std::string>("bag_storage_id", "sqlite3");
@@ -114,7 +114,7 @@ BasaltNode::BasaltNode() : rclcpp::Node("basalt_node") {
   health_recovery_consecutive_states_ =
       declare_parameter<int>("health_recovery_consecutive_states", 30);
   use_global_position_factors_ =
-      declare_parameter<bool>("use_global_position_factors", true);
+      declare_parameter<bool>("use_global_position_factors", false);
   imu_startup_calibration_enabled_ =
       declare_parameter<bool>("imu_startup_calibration_enabled", true);
   startup_stationary_anchor_enabled_ =
@@ -849,11 +849,14 @@ void BasaltNode::ingestLoop() {
       applyStartupImuCompensation(imu->gyro, imu->accel, imu->t_ns);
 
       // Do not fill Basalt's bounded IMU queue while visual initialization is
-      // intentionally gated. Basalt cannot consume those samples until its
-      // first image, so a multi-second stationary window otherwise deadlocks
-      // before it can ever become ready.
+      // intentionally gated or before the first visual observation has been
+      // forwarded. Some camera transports deliver the first exposure after
+      // its timestamped IMU samples; filling Basalt's internal queue first
+      // blocks this ingest worker and prevents that image from ever reaching
+      // the estimator.
       const bool forward_to_vio =
-          !imu_startup_calibration_enabled_ || imu_startup_bias_ready_;
+          (!imu_startup_calibration_enabled_ || imu_startup_bias_ready_) &&
+          images_received_ > 0;
       if (forward_to_vio) {
         vio_->imu_data_queue.push(imu);
         ++imu_pushes_since_last_image_;

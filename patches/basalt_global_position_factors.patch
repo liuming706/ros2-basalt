@@ -202,6 +202,30 @@ index 55984fc..39e18e6 100644
  template <class Scalar_>
  SqrtKeypointVioEstimator<Scalar_>::SqrtKeypointVioEstimator(
      const Eigen::Vector3d& g_, const basalt::Calibration<double>& calib_,
+@@ -91,9 +197,9 @@ SqrtKeypointVioEstimator<Scalar_>::SqrtKeypointVioEstimator(
+     marg_data.H(5, 5) = std::sqrt(Scalar(config.vio_init_pose_weight));
+ 
+     // small prior to avoid jumps in bias
+-    marg_data.H.diagonal().template segment<3>(9).array() =
+-        std::sqrt(Scalar(config.vio_init_ba_weight));
+     marg_data.H.diagonal().template segment<3>(12).array() =
++        std::sqrt(Scalar(config.vio_init_ba_weight));
++    marg_data.H.diagonal().template segment<3>(9).array() =
+         std::sqrt(Scalar(config.vio_init_bg_weight));
+   } else {
+     // prior on position
+@@ -103,9 +209,9 @@ SqrtKeypointVioEstimator<Scalar_>::SqrtKeypointVioEstimator(
+     marg_data.H(5, 5) = Scalar(config.vio_init_pose_weight);
+ 
+     // small prior to avoid jumps in bias
+-    marg_data.H.diagonal().template segment<3>(9).array() =
+-        Scalar(config.vio_init_ba_weight);
+     marg_data.H.diagonal().template segment<3>(12).array() =
++        Scalar(config.vio_init_ba_weight);
++    marg_data.H.diagonal().template segment<3>(9).array() =
+         Scalar(config.vio_init_bg_weight);
+   }
+ 
 @@ -162,7 +268,14 @@ void SqrtKeypointVioEstimator<Scalar_>::initialize(const Eigen::Vector3d& bg_,
      const Vec3 gyro_cov = calib.dicrete_time_gyro_noise_std().array().square();
  
