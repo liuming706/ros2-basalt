@@ -1,0 +1,96 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index b827394..9e32d3c 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -24,6 +24,8 @@ endif()
+ 
+ option(BASALT_BUILD_SHARED_LIB "Build basalt core library as shared" ON)
+ option(BASALT_FULLY_STATIC_BINARIES "Link executables fully static" ON)
++option(BASALT_BUILD_ROS2_WRAPPER_CORE_ONLY
++  "Build only the Basalt library components required by ros2-basalt" OFF)
+ 
+ if(NOT CXX_MARCH)
+   set(CXX_MARCH native)
+@@ -176,17 +178,19 @@ if(BASALT_VCPKG_BOOST_CONFIG)
+   get_filename_component(BASALT_VCPKG_BOOST_DIR "${BASALT_VCPKG_BOOST_CONFIG}" DIRECTORY)
+   set(Boost_DIR "${BASALT_VCPKG_BOOST_DIR}" CACHE PATH "Boost config directory" FORCE)
+ endif()
+-find_package(Boost CONFIG REQUIRED COMPONENTS date_time filesystem format program_options regex thread)
+-find_package(lz4 CONFIG REQUIRED)
+ find_package(fmt CONFIG REQUIRED)
+-find_package(CLI11 CONFIG REQUIRED)
+ find_package(magic_enum CONFIG REQUIRED)
+ find_package(nlohmann_json CONFIG REQUIRED)
+ find_package(opengv CONFIG REQUIRED)
+-find_package(rosbag CONFIG REQUIRED)
+-find_package(Pangolin CONFIG REQUIRED)
+ find_package(basalt-headers CONFIG REQUIRED)
+-find_package(GTest CONFIG REQUIRED)
++if(NOT BASALT_BUILD_ROS2_WRAPPER_CORE_ONLY)
++  find_package(Boost CONFIG REQUIRED COMPONENTS date_time filesystem format program_options regex thread)
++  find_package(lz4 CONFIG REQUIRED)
++  find_package(CLI11 CONFIG REQUIRED)
++  find_package(rosbag CONFIG REQUIRED)
++  find_package(Pangolin CONFIG REQUIRED)
++  find_package(GTest CONFIG REQUIRED)
++endif()
+ 
+ get_target_property(BASALT_EIGEN_INCLUDE_DIRS Eigen3::Eigen INTERFACE_INCLUDE_DIRECTORIES)
+ if(NOT BASALT_EIGEN_INCLUDE_DIRS)
+@@ -230,15 +234,19 @@ set_property(TARGET basalt::opencv PROPERTY INTERFACE_INCLUDE_DIRECTORIES ${Open
+ set_property(TARGET basalt::opencv PROPERTY INTERFACE_LINK_LIBRARIES ${OpenCV_LIBS})
+ 
+ # Build bundled apriltag library (needs basalt::opencv above)
+-add_subdirectory(thirdparty/apriltag EXCLUDE_FROM_ALL)
++if(NOT BASALT_BUILD_ROS2_WRAPPER_CORE_ONLY)
++  add_subdirectory(thirdparty/apriltag EXCLUDE_FROM_ALL)
+ 
+-add_library(basalt::cli11 INTERFACE IMPORTED)
+-set_property(TARGET basalt::cli11 PROPERTY INTERFACE_LINK_LIBRARIES CLI11::CLI11)
++  add_library(basalt::cli11 INTERFACE IMPORTED)
++  set_property(TARGET basalt::cli11 PROPERTY INTERFACE_LINK_LIBRARIES CLI11::CLI11)
++endif()
+ 
+ add_library(basalt::magic_enum INTERFACE IMPORTED)
+ set_property(TARGET basalt::magic_enum PROPERTY INTERFACE_LINK_LIBRARIES magic_enum::magic_enum)
+ 
+-set(BASALT_PANGO_TARGETS ${Pangolin_LIBRARIES})
++if(NOT BASALT_BUILD_ROS2_WRAPPER_CORE_ONLY)
++  set(BASALT_PANGO_TARGETS ${Pangolin_LIBRARIES})
++endif()
+ 
+ enable_testing()
+ 
+@@ -348,13 +356,26 @@ target_sources(basalt
+ 
+ target_link_libraries(basalt
+   PUBLIC ${STD_CXX_FS} Eigen3::Eigen basalt::opencv basalt::basalt-headers TBB::tbb
+-  PRIVATE basalt::magic_enum rosbag apriltag opengv nlohmann_json::nlohmann_json fmt::fmt)
++  PRIVATE basalt::magic_enum opengv nlohmann_json::nlohmann_json fmt::fmt)
++if(BASALT_BUILD_ROS2_WRAPPER_CORE_ONLY)
++  get_target_property(BASALT_CORE_SOURCES basalt SOURCES)
++  list(REMOVE_ITEM BASALT_CORE_SOURCES
++    ${CMAKE_CURRENT_SOURCE_DIR}/src/calibration/aprilgrid.cpp
++    ${CMAKE_CURRENT_SOURCE_DIR}/src/calibration/calibraiton_helper.cpp
++    ${CMAKE_CURRENT_SOURCE_DIR}/src/calibration/vignette.cpp
++    ${CMAKE_CURRENT_SOURCE_DIR}/src/io/dataset_io.cpp
++    ${CMAKE_CURRENT_SOURCE_DIR}/src/vi_estimator/nfr_mapper.cpp)
++  set_property(TARGET basalt PROPERTY SOURCES "${BASALT_CORE_SOURCES}")
++else()
++  target_link_libraries(basalt PRIVATE rosbag apriltag)
++endif()
+ target_include_directories(basalt PUBLIC
+   ${CMAKE_CURRENT_SOURCE_DIR}/include
+   ${CMAKE_CURRENT_SOURCE_DIR}/thirdparty/ros/include)
+ target_compile_definitions(basalt PUBLIC ${BASALT_COMPILE_DEFINITIONS})
+ #target_compile_definitions(basalt PUBLIC BASALT_DISABLE_ASSERTS)
+ 
++if(NOT BASALT_BUILD_ROS2_WRAPPER_CORE_ONLY)
+ add_executable(basalt_calibrate src/calibrate.cpp src/calibration/cam_calib.cpp)
+ target_link_libraries(basalt_calibrate basalt ${BASALT_PANGO_TARGETS} basalt::cli11)
+ basalt_add_gui_link_options(basalt_calibrate)
+@@ -476,3 +497,4 @@ install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/data/udev"
+ 
+ 
+ add_subdirectory(test)
++endif()

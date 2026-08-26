@@ -145,7 +145,9 @@ ros2 launch basalt_wrapper basalt_node.launch.py --show-args
 
 Use an existing Basalt checkout with `-DBASALT_ROOT=/path/to/basalt`. The setup
 script otherwise builds a pinned revision for reproducibility. On constrained
-AArch64 systems it automatically limits the dependency build to two jobs.
+systems it builds only the Basalt library components used by this package and
+limits compilation to two jobs. Set `BASALT_BUILD_JOBS` explicitly if you want
+to trade more memory for a faster first build.
 
 ## Status
 

@@ -12,6 +12,11 @@ accelerometer/gyroscope bias-prior state indices and permits clean estimator
 shutdown before the first IMU sample. These changes are distributed under the
 same BSD 3-Clause terms as the surrounding Basalt source.
 
+The build also applies `patches/basalt_ros2_core.patch` to exclude upstream
+GUI applications, dataset readers, tests, device tools, and mapper-only sources
+from the dependency build. This changes packaging only; it does not alter the
+VIO algorithms used by the ROS 2 node.
+
 Basalt is distributed under the BSD 3-Clause License:
 
 Copyright (c) 2019, Vladyslav Usenko and Nikolaus Demmel.

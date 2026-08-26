@@ -8,6 +8,7 @@ BASALT_DIR="${THIRD_PARTY_DIR}/basalt"
 BASALT_REPO_URL="https://github.com/VladyslavUsenko/basalt.git"
 BASALT_COMMIT="0f3b2b52c807f70ff4e2973ce253c73329eea7bc"
 BASALT_WRAPPER_PATCH="${REPO_ROOT}/patches/basalt_ros2_compat.patch"
+BASALT_CORE_PATCH="${REPO_ROOT}/patches/basalt_ros2_core.patch"
 MIN_CMAKE_VERSION="3.24.0"
 
 version_ge() {
@@ -55,12 +56,9 @@ require_command python3 "apt install python3"
 NINJA_BIN="$(command -v ninja)"
 CC_BIN="$(command -v cc)"
 CXX_BIN="$(command -v c++)"
-BUILD_JOBS="${BASALT_BUILD_JOBS:-$(nproc)}"
-if [[ "$(uname -m)" == "aarch64" || "$(uname -m)" == "arm64" ]]; then
-  BUILD_JOBS="${BASALT_BUILD_JOBS:-2}"
-fi
+BUILD_JOBS="${BASALT_BUILD_JOBS:-2}"
 
-trim_wrapper_unneeded_vcpkg_deps() {
+configure_core_vcpkg_manifest() {
   local manifest_path="${BASALT_DIR}/vcpkg.json"
   if [[ ! -f "${manifest_path}" ]]; then
     echo "Expected Basalt manifest at ${manifest_path}" >&2
@@ -75,20 +73,32 @@ from pathlib import Path
 manifest_path = Path(sys.argv[1])
 data = json.loads(manifest_path.read_text())
 
-def dep_name(dep):
-    return dep if isinstance(dep, str) else dep.get("name")
-
 data["dependencies"] = [
-    dep for dep in data.get("dependencies", [])
-    if dep_name(dep) != "realsense2"
+    "eigen3",
+    "fmt",
+    "magic-enum",
+    "nlohmann-json",
+    "tbb",
+    "basalt-headers",
+    "opengv",
 ]
-data["overrides"] = [
-    override for override in data.get("overrides", [])
-    if override.get("name") != "realsense2"
-]
+data["overrides"] = []
 
 manifest_path.write_text(json.dumps(data, indent=2) + "\n")
 PY
+}
+
+apply_patch_once() {
+  local patch_path="$1"
+  local description="$2"
+  if git -C "${BASALT_DIR}" apply --reverse --check "${patch_path}" \
+      >/dev/null 2>&1; then
+    echo "${description} is already applied"
+  else
+    git -C "${BASALT_DIR}" apply --check "${patch_path}"
+    git -C "${BASALT_DIR}" apply "${patch_path}"
+    echo "Applied ${description}"
+  fi
 }
 
 if [[ ! -d "${BASALT_DIR}/.git" ]]; then
@@ -101,18 +111,12 @@ fi
 git -C "${BASALT_DIR}" checkout --detach "${BASALT_COMMIT}"
 git -C "${BASALT_DIR}" submodule update --init --recursive
 
-if git -C "${BASALT_DIR}" apply --reverse --check "${BASALT_WRAPPER_PATCH}"; then
-  echo "basalt_wrapper estimator patch is already applied"
-else
-  git -C "${BASALT_DIR}" apply --check "${BASALT_WRAPPER_PATCH}"
-  git -C "${BASALT_DIR}" apply "${BASALT_WRAPPER_PATCH}"
-  echo "Applied basalt_wrapper estimator patch"
-fi
+apply_patch_once "${BASALT_WRAPPER_PATCH}" "basalt_wrapper estimator patch"
+apply_patch_once "${BASALT_CORE_PATCH}" "basalt_wrapper core-only build patch"
 
-# The ROS 2 wrapper only needs Basalt core/library functionality. Upstream's
-# full manifest includes device support such as realsense2, which is not
-# required here and is a common source of Ubuntu build failures.
-trim_wrapper_unneeded_vcpkg_deps
+# Avoid the upstream GUI, dataset, test, and device dependency graph. The ROS 2
+# node needs only the estimator library and uses the system OpenCV from rosdep.
+configure_core_vcpkg_manifest
 
 if [[ -x "${BASALT_DIR}/thirdparty/vcpkg/bootstrap-vcpkg.sh" ]]; then
   if [[ ! -x "${BASALT_DIR}/thirdparty/vcpkg/vcpkg" ]] \
@@ -125,10 +129,16 @@ fi
 "${CMAKE_BIN}" --preset relwithdebinfo \
   -S "${BASALT_DIR}" \
   -B "${BASALT_DIR}/build/relwithdebinfo" \
+  -DBASALT_BUILD_ROS2_WRAPPER_CORE_ONLY=ON \
   -DCXX_MARCH="${BASALT_CXX_MARCH:-native}" \
   -DCMAKE_MAKE_PROGRAM="${NINJA_BIN}" \
   -DCMAKE_C_COMPILER="${CC_BIN}" \
   -DCMAKE_CXX_COMPILER="${CXX_BIN}"
 "${CMAKE_BIN}" --build "${BASALT_DIR}/build/relwithdebinfo" -j"${BUILD_JOBS}"
+
+if [[ "${BASALT_STRIP_LIBRARY:-0}" == "1" ]]; then
+  strip --strip-debug "${BASALT_DIR}/build/relwithdebinfo/libbasalt.so"
+  echo "Stripped Basalt debug symbols for packaging"
+fi
 
 echo "Basalt is ready at ${BASALT_DIR}"

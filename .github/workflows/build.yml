@@ -22,6 +22,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y \
             build-essential \
+            ccache \
             ninja-build \
             python3-pip \
             python3-colcon-common-extensions \
@@ -43,8 +44,44 @@ jobs:
           source /opt/ros/humble/setup.bash
           rosdep install --from-paths . --ignore-src -r -y
 
+      - name: Restore pinned Basalt build
+        id: basalt-build-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            third_party/basalt/include
+            third_party/basalt/thirdparty/ros/include
+            third_party/basalt/build/relwithdebinfo/CMakeCache.txt
+            third_party/basalt/build/relwithdebinfo/libbasalt.so
+            third_party/basalt/build/relwithdebinfo/vcpkg_installed/x64-linux/include
+          key: basalt-core-${{ runner.os }}-${{ runner.arch }}-gcc11-march-x86-64-${{ hashFiles('scripts/setup_basalt.sh', 'patches/*.patch') }}
+
+      - name: Restore Basalt compiler caches
+        if: steps.basalt-build-cache.outputs.cache-hit != 'true'
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/vcpkg/archives
+            ~/.cache/ccache
+          key: basalt-tools-${{ runner.os }}-${{ runner.arch }}-gcc11-${{ hashFiles('scripts/setup_basalt.sh', 'patches/*.patch') }}
+          restore-keys: |
+            basalt-tools-${{ runner.os }}-${{ runner.arch }}-gcc11-
+
       - name: Build pinned Basalt dependency
+        if: steps.basalt-build-cache.outputs.cache-hit != 'true'
+        env:
+          BASALT_BUILD_JOBS: "2"
+          BASALT_CXX_MARCH: x86-64
+          BASALT_STRIP_LIBRARY: "1"
+          CCACHE_DIR: ~/.cache/ccache
+          CCACHE_MAXSIZE: 500M
         run: ./scripts/setup_basalt.sh
+
+      - name: Verify pinned Basalt dependency
+        run: |
+          test -f third_party/basalt/build/relwithdebinfo/libbasalt.so
+          test -f third_party/basalt/include/basalt/optical_flow/optical_flow.h
+          test -d third_party/basalt/build/relwithdebinfo/vcpkg_installed/x64-linux/include
 
       - name: Build and test basalt_wrapper
         run: |

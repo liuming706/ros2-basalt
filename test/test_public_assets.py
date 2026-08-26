@@ -118,6 +118,12 @@ def test_basalt_integration_patch_is_present_and_well_formed():
     assert content.startswith("diff --git ")
     assert "Finished VIOFilter before first IMU" in content
 
+    core_patch = PACKAGE_ROOT / "patches" / "basalt_ros2_core.patch"
+    core_content = core_patch.read_text(encoding="utf-8")
+    assert core_content.startswith("diff --git ")
+    assert "BASALT_BUILD_ROS2_WRAPPER_CORE_ONLY" in core_content
+    assert "src/vi_estimator/nfr_mapper.cpp" in core_content
+
 
 def test_basalt_bias_priors_target_the_correct_state_blocks():
     patch = PACKAGE_ROOT / "patches" / "basalt_ros2_compat.patch"
@@ -170,3 +176,14 @@ def test_package_build_has_no_simulator_or_visualizer_dependencies():
 
     for non_core_dependency in ["gazebo", "ros_gz", "px4", "rviz", "qt5"]:
         assert non_core_dependency not in build_surface
+
+
+def test_dependency_setup_uses_bounded_core_build():
+    setup = (PACKAGE_ROOT / "scripts" / "setup_basalt.sh").read_text(
+        encoding="utf-8"
+    )
+
+    assert 'BUILD_JOBS="${BASALT_BUILD_JOBS:-2}"' in setup
+    assert "BASALT_BUILD_ROS2_WRAPPER_CORE_ONLY=ON" in setup
+    for excluded_dependency in ["pangolin", "realsense2", "rosbag", "gtest"]:
+        assert f'"{excluded_dependency}",' not in setup
