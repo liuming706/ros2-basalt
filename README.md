@@ -95,6 +95,10 @@ Debug image and feature topics are enabled with
 `publish_debug_visuals:=true`. Every topic can be remapped with normal ROS 2
 remapping rules.
 
+The odometry pose is expressed in `path_frame_id`. Its linear and angular
+twist are expressed in `body_frame_id`, matching the `nav_msgs/msg/Odometry`
+parent/child frame contract.
+
 ## Offline bags
 
 For repeatable evaluation, let the node read rosbag2 directly:

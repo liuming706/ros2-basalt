@@ -29,6 +29,8 @@
 
 #include "basalt_wrapper/basalt_node.hpp"
 
+#include "odometry_kinematics.hpp"
+
 #include <algorithm>
 
 void BasaltNode::opticalFlowOutputLoop() {
@@ -203,8 +205,6 @@ void BasaltNode::publishOdometry(const basalt::PoseVelBiasState<double> &state) 
 
   nav_msgs::msg::Odometry odom{};
   odom.header.stamp = rclcpp::Time(state.t_ns);
-  odom.header.frame_id = path_frame_id_;
-  odom.child_frame_id = body_frame_id_;
 
   Eigen::Vector3d translation;
   Eigen::Vector3d velocity;
@@ -218,20 +218,9 @@ void BasaltNode::publishOdometry(const basalt::PoseVelBiasState<double> &state) 
     angular_velocity = latest_gyro_body_;
   }
 
-  odom.pose.pose.position.x = translation.x();
-  odom.pose.pose.position.y = translation.y();
-  odom.pose.pose.position.z = translation.z();
-  odom.pose.pose.orientation.w = orientation.w();
-  odom.pose.pose.orientation.x = orientation.x();
-  odom.pose.pose.orientation.y = orientation.y();
-  odom.pose.pose.orientation.z = orientation.z();
-
-  odom.twist.twist.linear.x = velocity.x();
-  odom.twist.twist.linear.y = velocity.y();
-  odom.twist.twist.linear.z = velocity.z();
-  odom.twist.twist.angular.x = angular_velocity.x();
-  odom.twist.twist.angular.y = angular_velocity.y();
-  odom.twist.twist.angular.z = angular_velocity.z();
+  basalt_wrapper::populateOdometryKinematics(
+      odom, path_frame_id_, body_frame_id_, translation, orientation, velocity,
+      angular_velocity);
 
   const auto pose_cov = defaultCovariance(0.05, 0.02);
   const auto twist_cov = defaultCovariance(0.05, 0.02);
