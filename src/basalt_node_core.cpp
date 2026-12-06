@@ -71,6 +71,8 @@ BasaltNode::BasaltNode() : rclcpp::Node("basalt_node") {
   bag_uri_ = declare_parameter<std::string>("bag_uri", "");
   bag_storage_id_ = declare_parameter<std::string>("bag_storage_id", "sqlite3");
   bag_start_time_ns_ = declare_parameter<int64_t>("bag_start_time_ns", 0);
+  bag_reorder_window_ns_ =
+      declare_parameter<int64_t>("bag_reorder_window_ns", 100000000);
   bag_preserve_record_order_ =
       declare_parameter<bool>("bag_preserve_record_order", false);
   publish_rate_hz_ = declare_parameter<double>("publish_rate_hz", 100.0);
@@ -145,6 +147,14 @@ BasaltNode::BasaltNode() : rclcpp::Node("basalt_node") {
       "imu_to_cam_translation", {0.12, 0.03, 0.242});
   imu_to_cam_rotation_wxyz_ = declare_parameter<std::vector<double>>(
       "imu_to_cam_rotation_wxyz", {0.5, -0.5, 0.5, -0.5});
+
+  // A visual-only estimator has no IMU stream from which to collect a
+  // stationary startup window. Mark the gate ready and disable the IMU-only
+  // compensation path so stereo frames can initialize immediately.
+  if (!use_imu_) {
+    imu_startup_calibration_enabled_ = false;
+    imu_startup_bias_ready_ = true;
+  }
 
   if (publish_rate_hz_ <= 0.0) {
     throw std::invalid_argument("publish_rate_hz must be > 0");
@@ -245,9 +255,13 @@ BasaltNode::BasaltNode() : rclcpp::Node("basalt_node") {
   RCLCPP_INFO(
       get_logger(),
       "imu startup compensation: enabled=%s window=%.2fs min_samples=%d expected_g=%.4f",
-      imu_startup_calibration_enabled_ ? "true" : "false",
+      use_imu_ && imu_startup_calibration_enabled_ ? "true" : "false",
       imu_startup_calibration_sec_, imu_startup_min_samples_,
       imu_expected_gravity_mps2_);
+  if (!use_imu_) {
+    RCLCPP_INFO(get_logger(),
+                "running in pure visual mode; IMU startup compensation and IMU input are disabled");
+  }
   RCLCPP_INFO(
       get_logger(),
       "startup motion release: gyro=%.3frad/s accel_delta=%.3fm/s^2",
@@ -950,81 +964,13 @@ void BasaltNode::bagInputLoop() {
     struct BagEvent {
       int64_t t_ns{0};
       int priority{0};
+      uint64_t record_index{0};
       enum class Kind { MonoImage, LeftImage, RightImage, Imu } kind{Kind::Imu};
       sensor_msgs::msg::Image image;
       sensor_msgs::msg::Imu imu;
     };
 
-    std::vector<BagEvent> events;
     int64_t bag_target_image_t_ns = 0;
-
-    while (!shutting_down_ && reader.has_next()) {
-      auto bag_msg = reader.read_next();
-      if (!bag_msg || !bag_msg->serialized_data) {
-        continue;
-      }
-
-      rclcpp::SerializedMessage serialized_msg(*bag_msg->serialized_data);
-      if (expected_cameras_ == 1 && bag_msg->topic_name == left_image_topic_) {
-        sensor_msgs::msg::Image msg;
-        image_serializer.deserialize_message(&serialized_msg, &msg);
-        BagEvent event;
-        event.t_ns = rosTimeToNs(msg.header.stamp);
-        if (bag_start_time_ns_ > 0 && event.t_ns < bag_start_time_ns_) continue;
-        event.priority = 1;
-        event.kind = BagEvent::Kind::MonoImage;
-        event.image = std::move(msg);
-        bag_target_image_t_ns = std::max(bag_target_image_t_ns, event.t_ns);
-        events.push_back(std::move(event));
-      } else if (bag_msg->topic_name == left_image_topic_) {
-        sensor_msgs::msg::Image msg;
-        image_serializer.deserialize_message(&serialized_msg, &msg);
-        BagEvent event;
-        event.t_ns = rosTimeToNs(msg.header.stamp);
-        if (bag_start_time_ns_ > 0 && event.t_ns < bag_start_time_ns_) continue;
-        event.priority = 1;
-        event.kind = BagEvent::Kind::LeftImage;
-        event.image = std::move(msg);
-        bag_target_image_t_ns = std::max(bag_target_image_t_ns, event.t_ns);
-        events.push_back(std::move(event));
-      } else if (bag_msg->topic_name == right_image_topic_) {
-        sensor_msgs::msg::Image msg;
-        image_serializer.deserialize_message(&serialized_msg, &msg);
-        BagEvent event;
-        event.t_ns = rosTimeToNs(msg.header.stamp);
-        if (bag_start_time_ns_ > 0 && event.t_ns < bag_start_time_ns_) continue;
-        event.priority = 2;
-        event.kind = BagEvent::Kind::RightImage;
-        event.image = std::move(msg);
-        bag_target_image_t_ns = std::max(bag_target_image_t_ns, event.t_ns);
-        events.push_back(std::move(event));
-      } else if (use_imu_ && bag_msg->topic_name == imu_topic_) {
-        sensor_msgs::msg::Imu msg;
-        imu_serializer.deserialize_message(&serialized_msg, &msg);
-        BagEvent event;
-        event.t_ns = rosTimeToNs(msg.header.stamp);
-        if (bag_start_time_ns_ > 0 && event.t_ns < bag_start_time_ns_) continue;
-        event.priority = 0;
-        event.kind = BagEvent::Kind::Imu;
-        event.imu = std::move(msg);
-        events.push_back(std::move(event));
-      }
-    }
-
-    if (!bag_preserve_record_order_) {
-      std::stable_sort(events.begin(), events.end(),
-                       [](const BagEvent &a, const BagEvent &b) {
-                         if (a.t_ns != b.t_ns) {
-                           return a.t_ns < b.t_ns;
-                         }
-                         return a.priority < b.priority;
-                       });
-    }
-
-    RCLCPP_INFO(
-        get_logger(), "feeding %zu rosbag2 sensor events in %s order",
-        events.size(),
-        bag_preserve_record_order_ ? "recorded accepted-event" : "header-time");
 
     auto waitForOfflineBackpressure = [&]() {
       using namespace std::chrono_literals;
@@ -1072,9 +1018,9 @@ void BasaltNode::bagInputLoop() {
       }
     };
 
-    for (auto &event : events) {
+    auto dispatchEvent = [&](BagEvent event) {
       if (shutting_down_) {
-        break;
+        return;
       }
       const uint64_t completed_before =
           accepted_ingest_events_completed_.load();
@@ -1105,7 +1051,102 @@ void BasaltNode::bagInputLoop() {
       } else {
         waitForOfflineBackpressure();
       }
+    };
+
+    std::vector<BagEvent> reorder_buffer;
+    uint64_t records_read = 0;
+    uint64_t selected_events = 0;
+    uint64_t next_event_index = 0;
+    int64_t max_seen_t_ns = std::numeric_limits<int64_t>::min();
+    const int64_t reorder_window_ns =
+        std::max<int64_t>(0, bag_reorder_window_ns_);
+
+    auto event_less = [](const BagEvent &a, const BagEvent &b) {
+      if (a.t_ns != b.t_ns) return a.t_ns < b.t_ns;
+      if (a.priority != b.priority) return a.priority < b.priority;
+      return a.record_index < b.record_index;
+    };
+
+    auto flushBefore = [&](int64_t watermark_ns) {
+      while (!reorder_buffer.empty() && !shutting_down_) {
+        auto next = std::min_element(reorder_buffer.begin(), reorder_buffer.end(),
+                                     event_less);
+        if (next->t_ns > watermark_ns) break;
+        BagEvent event = std::move(*next);
+        reorder_buffer.erase(next);
+        dispatchEvent(std::move(event));
+      }
+    };
+
+    while (!shutting_down_ && reader.has_next()) {
+      auto bag_msg = reader.read_next();
+      ++records_read;
+      if (!bag_msg || !bag_msg->serialized_data) continue;
+
+      rclcpp::SerializedMessage serialized_msg(*bag_msg->serialized_data);
+      BagEvent event;
+      bool selected = false;
+      if (expected_cameras_ == 1 && bag_msg->topic_name == left_image_topic_) {
+        image_serializer.deserialize_message(&serialized_msg, &event.image);
+        event.t_ns = rosTimeToNs(event.image.header.stamp);
+        event.priority = 1;
+        event.kind = BagEvent::Kind::MonoImage;
+        selected = true;
+      } else if (bag_msg->topic_name == left_image_topic_) {
+        image_serializer.deserialize_message(&serialized_msg, &event.image);
+        event.t_ns = rosTimeToNs(event.image.header.stamp);
+        event.priority = 1;
+        event.kind = BagEvent::Kind::LeftImage;
+        selected = true;
+      } else if (bag_msg->topic_name == right_image_topic_) {
+        image_serializer.deserialize_message(&serialized_msg, &event.image);
+        event.t_ns = rosTimeToNs(event.image.header.stamp);
+        event.priority = 2;
+        event.kind = BagEvent::Kind::RightImage;
+        selected = true;
+      } else if (use_imu_ && bag_msg->topic_name == imu_topic_) {
+        imu_serializer.deserialize_message(&serialized_msg, &event.imu);
+        event.t_ns = rosTimeToNs(event.imu.header.stamp);
+        event.priority = 0;
+        event.kind = BagEvent::Kind::Imu;
+        selected = true;
+      }
+      if (!selected || (bag_start_time_ns_ > 0 &&
+                        event.t_ns < bag_start_time_ns_)) {
+        continue;
+      }
+
+      event.record_index = next_event_index++;
+      ++selected_events;
+      if (event.kind != BagEvent::Kind::Imu) {
+        bag_target_image_t_ns = std::max(bag_target_image_t_ns, event.t_ns);
+      }
+
+      if (bag_preserve_record_order_) {
+        dispatchEvent(std::move(event));
+      } else {
+        max_seen_t_ns = std::max(max_seen_t_ns, event.t_ns);
+        reorder_buffer.push_back(std::move(event));
+        flushBefore(max_seen_t_ns - reorder_window_ns);
+      }
+
+      if (records_read % 5000 == 0) {
+        RCLCPP_INFO(get_logger(),
+                    "rosbag2 streaming progress: records_read=%llu selected=%llu buffered=%zu",
+                    static_cast<unsigned long long>(records_read),
+                    static_cast<unsigned long long>(selected_events),
+                    reorder_buffer.size());
+      }
     }
+
+    if (!bag_preserve_record_order_) {
+      flushBefore(std::numeric_limits<int64_t>::max());
+    }
+
+    RCLCPP_INFO(get_logger(),
+                "finished streaming rosbag2 input: records_read=%llu selected=%llu",
+                static_cast<unsigned long long>(records_read),
+                static_cast<unsigned long long>(selected_events));
 
     RCLCPP_INFO(get_logger(), "finished reading rosbag2 input: %s",
                 bag_uri_.c_str());
@@ -1406,6 +1447,28 @@ void BasaltNode::loadCalibration(const std::string &path) {
   RCLCPP_INFO(get_logger(), "loaded calibration from %s with %zu cameras",
               path.c_str(), calib_.intrinsics.size());
 
+  for (size_t camera_idx = 0; camera_idx < calib_.intrinsics.size();
+       ++camera_idx) {
+    const auto params = calib_.intrinsics[camera_idx].getParam();
+    RCLCPP_INFO(
+        get_logger(),
+        "camera[%zu]: model=%s resolution=%dx%d params=%s",
+        camera_idx, calib_.intrinsics[camera_idx].getName().c_str(),
+        calib_.resolution.at(camera_idx).x(),
+        calib_.resolution.at(camera_idx).y(),
+        [&params]() {
+          std::ostringstream stream;
+          stream << "[";
+          for (Eigen::Index i = 0; i < params.size(); ++i) {
+            if (i > 0) stream << ", ";
+            stream << params[i];
+          }
+          stream << "]";
+          return stream.str();
+        }()
+            .c_str());
+  }
+
   if (calib_.intrinsics.empty() ||
       calib_.intrinsics.size() != calib_.T_i_c.size() ||
       calib_.intrinsics.size() != calib_.resolution.size()) {
@@ -1509,5 +1572,14 @@ void BasaltNode::buildCalibrationFromParameters() {
 void BasaltNode::loadConfig(const std::string &path) {
   requireExistingFile(path, "config_path");
   vio_config_.load(path);
+  if (input_mode_ == "rosbag2" && vio_config_.vio_enforce_realtime) {
+    // Offline playback must process every optical-flow result. The realtime
+    // estimator mode intentionally drops queued frames when the reader is
+    // faster than optimization, which destabilizes pure visual VO on bags.
+    vio_config_.vio_enforce_realtime = false;
+    RCLCPP_INFO(
+        get_logger(),
+        "rosbag2 mode: disabled config.vio_enforce_realtime to process every visual frame");
+  }
   RCLCPP_INFO(get_logger(), "loaded config from %s", path.c_str());
 }

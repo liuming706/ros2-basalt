@@ -49,6 +49,7 @@ def generate_launch_description():
     bag_uri = LaunchConfiguration("bag_uri")
     bag_storage_id = LaunchConfiguration("bag_storage_id")
     bag_start_time_ns = LaunchConfiguration("bag_start_time_ns")
+    bag_reorder_window_ns = LaunchConfiguration("bag_reorder_window_ns")
     bag_preserve_record_order = LaunchConfiguration("bag_preserve_record_order")
     publish_rate_hz = LaunchConfiguration("publish_rate_hz")
     path_frame_id = LaunchConfiguration("path_frame_id")
@@ -133,6 +134,7 @@ def generate_launch_description():
             DeclareLaunchArgument("bag_uri", default_value=""),
             DeclareLaunchArgument("bag_storage_id", default_value="sqlite3"),
             DeclareLaunchArgument("bag_start_time_ns", default_value="0"),
+            DeclareLaunchArgument("bag_reorder_window_ns", default_value="100000000"),
             DeclareLaunchArgument("bag_preserve_record_order", default_value="false"),
             DeclareLaunchArgument("publish_rate_hz", default_value="100.0"),
             DeclareLaunchArgument("path_frame_id", default_value="basalt_world"),
@@ -219,6 +221,7 @@ def generate_launch_description():
                         "bag_uri": bag_uri,
                         "bag_storage_id": bag_storage_id,
                         "bag_start_time_ns": bag_start_time_ns,
+                        "bag_reorder_window_ns": bag_reorder_window_ns,
                         "bag_preserve_record_order": bag_preserve_record_order,
                         "publish_rate_hz": publish_rate_hz,
                         "path_frame_id": path_frame_id,

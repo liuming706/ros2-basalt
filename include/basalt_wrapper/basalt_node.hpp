@@ -207,6 +207,7 @@ class BasaltNode final : public rclcpp::Node {
   std::string bag_uri_;
   std::string bag_storage_id_{"sqlite3"};
   int64_t bag_start_time_ns_{0};
+  int64_t bag_reorder_window_ns_{100000000};
   bool bag_preserve_record_order_{false};
   std::string path_frame_id_{"basalt_world"};
   std::string body_frame_id_{"basalt_body"};

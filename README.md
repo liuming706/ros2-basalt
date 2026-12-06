@@ -47,7 +47,7 @@ cd src/basalt_wrapper
 ./scripts/setup_basalt.sh
 
 cd ~/ros2_ws
-colcon build --packages-select basalt_wrapper --cmake-clean-cache
+ colcon build --packages-select basalt_wrapper --cmake-clean-cache --cmake-args -DCMAKE_EXPORT_COMPILE_COMMANDS=Yes
 source install/setup.bash
 ```
 
@@ -60,6 +60,20 @@ ros2 launch basalt_wrapper basalt_node.launch.py \
   imu_topic:=/imu/data \
   calib_path:=/absolute/path/to/calibration.json \
   config_path:=/absolute/path/to/vio_config.json
+
+ros2 launch basalt_wrapper basalt_node.launch.py \
+  left_image_topic:=/sensor/camera/stereo_left/image/raw \
+  right_image_topic:=/sensor/camera/stereo_right/image/raw \
+  imu_topic:=/sensor/imu/orin \
+  calib_path:=/home/ubt/workspace/basalt_ws/ros2-basalt/config/example_stereo_calib.json \
+  config_path:=/home/ubt/workspace/basalt_ws/ros2-basalt/config/example_vio_config.json
+
+ros2 launch basalt_wrapper basalt_node.launch.py \
+  left_image_topic:=/sensor/camera/head_stereo_left/color/raw \
+  right_image_topic:=/sensor/camera/head_stereo_right/color/raw \
+  imu_topic:=/mc/imu_states/head_imu \
+  calib_path:=/home/ubt/workspace/basalt_ws/ros2-basalt/config/vslam_stereo_calib.json \
+  config_path:=/home/ubt/workspace/basalt_ws/ros2-basalt/config/example_vio_config.json
 ```
 
 That is the complete core setup. The two camera messages must have matching
@@ -69,27 +83,27 @@ exposure timestamps, and all cameras and the IMU must share one clock domain.
 
 ### Inputs
 
-| Launch argument | Default | Purpose |
-|---|---|---|
-| `left_image_topic` | `/camera/image_raw` | Mono or left camera image |
-| `right_image_topic` | empty | Right image for stereo rigs |
-| `imu_topic` | `/imu/data` | Calibrated IMU samples |
-| `calib_path` | empty | Basalt camera/IMU calibration JSON |
-| `config_path` | empty | Basalt estimator configuration JSON |
-| `input_mode` | `ros_topics` | `ros_topics` or `rosbag2` |
-| `bag_uri` | empty | Bag directory when using `rosbag2` mode |
+| Launch argument     | Default             | Purpose                                 |
+| ------------------- | ------------------- | --------------------------------------- |
+| `left_image_topic`  | `/camera/image_raw` | Mono or left camera image               |
+| `right_image_topic` | empty               | Right image for stereo rigs             |
+| `imu_topic`         | `/imu/data`         | Calibrated IMU samples                  |
+| `calib_path`        | empty               | Basalt camera/IMU calibration JSON      |
+| `config_path`       | empty               | Basalt estimator configuration JSON     |
+| `input_mode`        | `ros_topics`        | `ros_topics` or `rosbag2`               |
+| `bag_uri`           | empty               | Bag directory when using `rosbag2` mode |
 
 ### Outputs
 
-| Topic or service | Type |
-|---|---|
-| `/basalt/odometry` | `nav_msgs/msg/Odometry` |
-| `/basalt/pose` | `geometry_msgs/msg/PoseStamped` |
-| `/basalt/path` | `nav_msgs/msg/Path` |
-| `/basalt/pose_cloud` | `sensor_msgs/msg/PointCloud` |
-| `/basalt/tracking_overlay` | `sensor_msgs/msg/Image` |
-| `/basalt/tracked_points` | `sensor_msgs/msg/PointCloud` |
-| `/basalt/get_debug_snapshot` | `std_srvs/srv/Trigger` |
+| Topic or service             | Type                            |
+| ---------------------------- | ------------------------------- |
+| `/basalt/odometry`           | `nav_msgs/msg/Odometry`         |
+| `/basalt/pose`               | `geometry_msgs/msg/PoseStamped` |
+| `/basalt/path`               | `nav_msgs/msg/Path`             |
+| `/basalt/pose_cloud`         | `sensor_msgs/msg/PointCloud`    |
+| `/basalt/tracking_overlay`   | `sensor_msgs/msg/Image`         |
+| `/basalt/tracked_points`     | `sensor_msgs/msg/PointCloud`    |
+| `/basalt/get_debug_snapshot` | `std_srvs/srv/Trigger`          |
 
 Debug image and feature topics are enabled with
 `publish_debug_visuals:=true`. Every topic can be remapped with normal ROS 2
@@ -112,6 +126,37 @@ ros2 launch basalt_wrapper basalt_node.launch.py \
   imu_topic:=/imu0 \
   calib_path:=/data/calibration.json \
   config_path:=/data/vio_config.json
+
+  ros2 launch basalt_wrapper basalt_node.launch.py \
+  input_mode:=rosbag2 \
+  bag_uri:=/home/ubt/workspace/datasets/shenzhen-car-1_bgr8 \
+  left_image_topic:=/sensor/camera/head_stereo_left/color/raw \
+  right_image_topic:=/sensor/camera/head_stereo_right/color/raw \
+  imu_topic:=/mc/imu_states/head_imu \
+  calib_path:=/home/ubt/workspace/basalt_ws/ros2-basalt/config/vslam_stereo_calib.json \
+  config_path:=/home/ubt/workspace/basalt_ws/ros2-basalt/config/example_vio_config.json
+  # 纯双目
+  ros2 launch basalt_wrapper basalt_node.launch.py \
+  input_mode:=rosbag2 \
+  bag_uri:=/home/ubt/workspace/datasets/shenzhen-car-1_bgr8 \
+  left_image_topic:=/sensor/camera/head_stereo_left/color/raw \
+  right_image_topic:=/sensor/camera/head_stereo_right/color/raw \
+  use_imu:=false \
+  bag_reorder_window_ns:=100000000 \
+  calib_path:=/home/ubt/workspace/basalt_ws/ros2-basalt/config/vslam_stereo_calib.json \
+  config_path:=/home/ubt/workspace/basalt_ws/ros2-basalt/config/example_vio_config.json
+  # 双目+IMU
+  ros2 launch basalt_wrapper basalt_node.launch.py \
+  input_mode:=rosbag2 \
+  bag_uri:=/home/ubt/workspace/datasets/shenzhen-car-1_bgr8 \
+  left_image_topic:=/sensor/camera/head_stereo_left/color/raw \
+  right_image_topic:=/sensor/camera/head_stereo_right/color/raw \
+  imu_topic:=/mc/imu_states/head_imu \
+  use_imu:=true \
+  imu_startup_calibration_enabled:=true \
+  bag_reorder_window_ns:=100000000 \
+  calib_path:=/home/ubt/workspace/basalt_ws/ros2-basalt/config/vslam_stereo_calib.json \
+  config_path:=/home/ubt/workspace/basalt_ws/ros2-basalt/config/example_vio_config.json
 ```
 
 Direct bag mode orders measurements by sensor timestamp and avoids DDS playback
@@ -142,16 +187,35 @@ ros2 launch basalt_wrapper basalt_node.launch.py --show-args
 
 ## Build options
 
-| CMake option | Default | Purpose |
-|---|---:|---|
-| `BASALT_WRAPPER_BUNDLE_BASALT_LIBRARY` | `ON` | Install `libbasalt.so` with the package |
-| `BASALT_WRAPPER_MARCH` | detected | Match Basalt's compiled architecture |
+| CMake option                           |  Default | Purpose                                 |
+| -------------------------------------- | -------: | --------------------------------------- |
+| `BASALT_WRAPPER_BUNDLE_BASALT_LIBRARY` |     `ON` | Install `libbasalt.so` with the package |
+| `BASALT_WRAPPER_MARCH`                 | detected | Match Basalt's compiled architecture    |
 
 Use an existing Basalt checkout with `-DBASALT_ROOT=/path/to/basalt`. The setup
 script otherwise builds a pinned revision for reproducibility. On constrained
 systems it builds only the Basalt library components used by this package and
 limits compilation to two jobs. Set `BASALT_BUILD_JOBS` explicitly if you want
 to trade more memory for a faster first build.
+
+The setup script uses the existing `third_party/basalt` checkout without
+modifying it, or clones `git@github.com:liuming706/basalt.git` on branch
+`feat/ros2_bag` when the checkout is missing. For a newly cloned checkout it
+applies the ROS 2 patches and core-only manifest configuration, then passes the repository's
+vcpkg overlay explicitly to CMake. It verifies that the installed Basalt headers
+contain Mei registration and JSON serialization support. The checkout must have
+The existing checkout may be on any branch or have local changes; its source,
+Git state, submodules, and `vcpkg.json` are left unchanged. CMake may still
+create or update the separate `build/relwithdebinfo` directory. If an older build is
+detected, remove `third_party/basalt/build/relwithdebinfo` and rerun
+`scripts/setup_basalt.sh`.
+
+Offline rosbag2 mode streams the selected image and IMU messages with bounded
+memory instead of caching the complete bag. Header-time replay uses a 100 ms
+reorder window by default (`bag_reorder_window_ns`); use
+`bag_preserve_record_order:=true` when recorded storage order must be preserved.
+The wrapper also disables Basalt's realtime frame dropping during offline
+playback so pure stereo VO receives every visual frame.
 
 ## Status
 
