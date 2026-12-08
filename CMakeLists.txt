@@ -268,6 +268,12 @@ if(BUILD_TESTING)
   )
   target_link_libraries(frame_conversions_test Eigen3::Eigen)
   ament_target_dependencies(frame_conversions_test nav_msgs)
+  ament_add_gtest(imu_calibration_test test/imu_calibration_test.cpp)
+  target_include_directories(imu_calibration_test SYSTEM PRIVATE
+    ${BASALT_HEADER_INCLUDE_DIRS}
+    "${BASALT_VCPKG_EIGEN_DIR}"
+  )
+  target_link_libraries(imu_calibration_test Eigen3::Eigen)
   ament_xmllint(package.xml)
 endif()
 

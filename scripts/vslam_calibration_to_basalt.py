@@ -1,9 +1,43 @@
 #!/usr/bin/env python3
-"""Convert vslam_calibration.yaml to a Basalt calibration JSON file.
+r"""将 vslam_calibration.yaml 转换为 Basalt 使用的标定 JSON。
 
-The source calibration uses device_T_imu (D_T_I) and device_T_camera
-(D_T_C). Basalt stores camera_T_imu in the opposite direction as T_imu_cam,
-so the exported transform is inv(D_T_I) * D_T_C.
+依赖：Python 3 和 PyYAML。缺少 PyYAML 时可运行 python3 -m pip install PyYAML。
+以下命令均在 ros2-basalt 仓库根目录执行。第一个路径是输入 YAML，第二个
+路径可以是输出文件或目录。指定已有目录或以 / 结尾的路径时，在该目录下
+生成 vslam_stereo_calib.json。输出文件可用于 ROS 启动参数 calib_path，
+同名文件已存在时会被覆盖。
+
+示例 1：导出默认双目 camera0 和 camera1。
+    python3 scripts/vslam_calibration_to_basalt.py \
+        config/vslam_calibration.yaml config/vslam_stereo_calib.json
+
+示例 2：按指定顺序导出 camera2 和 camera3（输入 YAML 须声明这两路相机）。
+    python3 scripts/vslam_calibration_to_basalt.py --camera-indices 2,3 \
+        config/vslam_calibration.yaml config/vslam_cam2_cam3_calib.json
+
+示例 3：设置 IMU 采样率为 400 Hz，并指定偏置随机游走标准差的备用值。
+    python3 scripts/vslam_calibration_to_basalt.py \
+        --imu-rate 400.0 --accel-bias-std 2e-4 --gyro-bias-std 2e-5 \
+        config/vslam_calibration.yaml config/vslam_stereo_imu_calib.json
+
+示例 4：将标定文件写到 config/generated/vslam_stereo_calib.json，目录不存在时自动创建。
+    python3 scripts/vslam_calibration_to_basalt.py \
+        config/vslam_calibration.yaml config/generated/
+
+参数说明：
+    --camera-indices 0,1    按指定顺序导出相机，默认 0,1，至少需要两路。
+    --all-cameras          导出 YAML 声明的所有相机（stereoPairNum * 2 + monoNum），
+                           忽略 --camera-indices。
+    --imu-rate 200.0        IMU 采样率，单位 Hz，默认 200.0。
+    --cam-time-offset-ns 0  相机到 IMU 的时间偏移，单位 ns，默认 0。
+    --noise-fields-are-std  将 accel_noise_var 和 angv_noise_var 直接视为标准差；
+                           不加此参数时按方差处理并取平方根。
+    --accel-bias-std 1e-4   加速度计偏置随机游走标准差的备用值，默认 1e-4。
+    --gyro-bias-std 1e-5    陀螺仪偏置随机游走标准差的备用值，默认 1e-5。
+    --help                 查看命令行帮助。
+
+如果 YAML 已提供偏置随机游走标准差，则优先使用 YAML 中的值。
+输出的 T_imu_cam 将相机坐标变换到 IMU 坐标，计算式为 inv(D_T_I) * D_T_C。
 """
 
 import argparse
@@ -22,7 +56,11 @@ def parse_args():
         description="Convert vslam_calibration.yaml to Basalt calibration JSON."
     )
     parser.add_argument("input", type=Path, help="Input vslam_calibration.yaml")
-    parser.add_argument("output", type=Path, help="Output Basalt calibration JSON")
+    parser.add_argument(
+        "output",
+        help="Output JSON path or directory (writes vslam_stereo_calib.json); "
+        "end a new directory path with /",
+    )
     parser.add_argument(
         "--camera-indices",
         default="0,1",
@@ -340,8 +378,11 @@ def main():
         raise SystemExit("at least two cameras are required for stereo calibration")
 
     result = make_output(source, indices, args)
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    with args.output.open("w", encoding="utf-8") as stream:
+    output = Path(args.output)
+    if output.is_dir() or args.output.endswith("/"):
+        output /= "vslam_stereo_calib.json"
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with output.open("w", encoding="utf-8") as stream:
         json.dump(result, stream, indent=4)
         stream.write("\n")
 

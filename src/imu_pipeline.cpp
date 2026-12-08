@@ -36,6 +36,11 @@ void BasaltNode::applyStartupImuCompensation(Eigen::Vector3d &gyro,
     return;
   }
 
+  // Estimate only the residual left after static bias/scale calibration.
+  // Basalt applies this same calibration after dequeueing the sample.
+  gyro = calib_.calib_gyro_bias.getCalibrated(gyro);
+  accel = calib_.calib_accel_bias.getCalibrated(accel);
+
   if (imu_startup_calibration_start_t_ns_ == 0) {
     imu_startup_calibration_start_t_ns_ = input_t_ns;
   }
@@ -98,7 +103,7 @@ void BasaltNode::applyStartupImuCompensation(Eigen::Vector3d &gyro,
         startup_stationary_phase_active_.store(true);
         RCLCPP_INFO(
             get_logger(),
-            "locked stationary IMU initialization after %.2fs samples=%zu gyro_bias=[%.6f %.6f %.6f] accel_bias=[%.6f %.6f %.6f] raw_gravity_body=[%.6f %.6f %.6f] gyro_std_max=%.6f accel_std_max=%.6f",
+            "locked stationary IMU initialization after %.2fs samples=%zu residual_gyro_bias=[%.6f %.6f %.6f] residual_accel_bias=[%.6f %.6f %.6f] calibrated_gravity_body=[%.6f %.6f %.6f] gyro_std_max=%.6f accel_std_max=%.6f",
             elapsed_sec, imu_startup_calibration_samples_,
             imu_startup_gyro_bias_.x(), imu_startup_gyro_bias_.y(),
             imu_startup_gyro_bias_.z(), imu_startup_accel_bias_.x(),
@@ -158,6 +163,11 @@ void BasaltNode::applyStartupImuCompensation(Eigen::Vector3d &gyro,
       }
     }
   }
+
+  // Return to the raw input domain so Basalt's getCalibrated() produces the
+  // residual-corrected values, without subtracting the static bias twice.
+  gyro = calib_.calib_gyro_bias.invertCalibration(gyro);
+  accel = calib_.calib_accel_bias.invertCalibration(accel);
 }
 
 void BasaltNode::startupAdjustedMotion(

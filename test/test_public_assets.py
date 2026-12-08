@@ -146,6 +146,21 @@ def test_basalt_bias_priors_target_the_correct_state_blocks():
     )
 
 
+def test_startup_imu_bias_is_estimated_in_calibrated_domain():
+    source = (PACKAGE_ROOT / "src" / "imu_pipeline.cpp").read_text(encoding="utf-8")
+    for sensor in ("gyro", "accel"):
+        calibrate = source.index(
+            f"{sensor} = calib_.calib_{sensor}_bias.getCalibrated({sensor});"
+        )
+        accumulate = source.index(f"imu_startup_{sensor}_sum_ += {sensor};")
+        subtract = source.index(f"{sensor} -= imu_startup_{sensor}_bias_;")
+        invert = source.index(
+            f"{sensor} = calib_.calib_{sensor}_bias.invertCalibration({sensor});"
+        )
+        assert source.index("if (!imu_startup_calibration_enabled_)") < calibrate
+        assert calibrate < accumulate < subtract < invert
+
+
 def test_public_files_do_not_contain_developer_home_paths():
     roots = [
         PACKAGE_ROOT / ".github",
