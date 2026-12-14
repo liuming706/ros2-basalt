@@ -67,12 +67,8 @@ def generate_launch_description():
     max_stereo_input_rate_hz = LaunchConfiguration("max_stereo_input_rate_hz")
     max_pending_imu_inputs = LaunchConfiguration("max_pending_imu_inputs")
     max_pending_image_inputs = LaunchConfiguration("max_pending_image_inputs")
-    health_max_accel_bias_mps2 = LaunchConfiguration(
-        "health_max_accel_bias_mps2"
-    )
-    health_max_gyro_bias_rad_s = LaunchConfiguration(
-        "health_max_gyro_bias_rad_s"
-    )
+    health_max_accel_bias_mps2 = LaunchConfiguration("health_max_accel_bias_mps2")
+    health_max_gyro_bias_rad_s = LaunchConfiguration("health_max_gyro_bias_rad_s")
     health_max_speed_mps = LaunchConfiguration("health_max_speed_mps")
     health_warning_accel_bias_mps2 = LaunchConfiguration(
         "health_warning_accel_bias_mps2"
@@ -96,9 +92,7 @@ def generate_launch_description():
     imu_expected_gravity_mps2 = LaunchConfiguration("imu_expected_gravity_mps2")
     imu_startup_max_gyro_std = LaunchConfiguration("imu_startup_max_gyro_std")
     imu_startup_max_accel_std = LaunchConfiguration("imu_startup_max_accel_std")
-    imu_startup_gravity_tolerance = LaunchConfiguration(
-        "imu_startup_gravity_tolerance"
-    )
+    imu_startup_gravity_tolerance = LaunchConfiguration("imu_startup_gravity_tolerance")
     imu_startup_min_samples = LaunchConfiguration("imu_startup_min_samples")
     startup_motion_gyro_threshold_rad_s = LaunchConfiguration(
         "startup_motion_gyro_threshold_rad_s"
@@ -119,7 +113,9 @@ def generate_launch_description():
 
     return LaunchDescription(
         [
-            DeclareLaunchArgument("left_image_topic", default_value="/camera/image_raw"),
+            DeclareLaunchArgument(
+                "left_image_topic", default_value="/camera/image_raw"
+            ),
             DeclareLaunchArgument("right_image_topic", default_value=""),
             DeclareLaunchArgument("imu_topic", default_value="/imu/data"),
             DeclareLaunchArgument("calib_path", default_value=""),
@@ -146,7 +142,7 @@ def generate_launch_description():
             DeclareLaunchArgument("use_camera_info_calibration", default_value="false"),
             DeclareLaunchArgument("camera_model", default_value="pinhole"),
             DeclareLaunchArgument("use_header_timestamps", default_value="true"),
-            DeclareLaunchArgument("publish_debug_visuals", default_value="false"),
+            DeclareLaunchArgument("publish_debug_visuals", default_value="true"),
             DeclareLaunchArgument("publish_replay_inputs", default_value="false"),
             DeclareLaunchArgument("debug_visual_rate_hz", default_value="5.0"),
             DeclareLaunchArgument("max_stereo_input_rate_hz", default_value="0.0"),

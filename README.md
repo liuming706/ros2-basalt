@@ -160,14 +160,14 @@ ros2 launch basalt_wrapper basalt_node.launch.py \
 
   ros2 launch basalt_wrapper basalt_node.launch.py \
   input_mode:=rosbag2 \
-  bag_uri:=/home/ubt/workspace/datasets/shenzhen-f16-3_bgr8 \
+  bag_uri:=/home/ubt/workspace/datasets/beijing5f_all_2_bgr8 \
   left_image_topic:=/sensor/camera/head_stereo_left/color/raw \
   right_image_topic:=/sensor/camera/head_stereo_right/color/raw \
   imu_topic:=/mc/imu_states/head_imu \
-  use_imu:=false \
+  use_imu:=true \
   imu_startup_calibration_enabled:=false \
   bag_reorder_window_ns:=100000000 \
-  calib_path:=/home/ubt/workspace/datasets/shenzhen-f16-3_bgr8/vslam_stereo_calib.json \
+  calib_path:=/home/ubt/workspace/datasets/beijing5f_all_2_bgr8/vslam_stereo_calib.json \
   config_path:=/home/ubt/workspace/basalt_ws/ros2-basalt/config/example_vio_config.json
 ```
 
