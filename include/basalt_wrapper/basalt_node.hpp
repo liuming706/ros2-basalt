@@ -76,6 +76,10 @@
 #include <unordered_map>
 #include <vector>
 
+namespace basalt_wrapper {
+class ImuPosePredictor;
+}  // namespace basalt_wrapper
+
 class BasaltNode final : public rclcpp::Node {
  public:
   using ImageMsg = sensor_msgs::msg::Image;
@@ -182,9 +186,14 @@ class BasaltNode final : public rclcpp::Node {
                              Eigen::Vector3d &translation,
                              Eigen::Vector3d &velocity);
   void imuCallback(const sensor_msgs::msg::Imu::SharedPtr msg);
+  void processImuForPose(basalt::ImuData<double> imu);
+  void updateImuPoseAnchor(const basalt::PoseVelBiasState<double> &state,
+                           bool finite);
 
   void opticalFlowOutputLoop();
   void estimatorOutputLoop();
+  geometry_msgs::msg::PoseStamped makePoseMessage(
+      const basalt::PoseVelBiasState<double> &state);
   void publishOdometry(const basalt::PoseVelBiasState<double> &state);
   void publishPath(const basalt::PoseVelBiasState<double> &state);
   void recordTrajectory(const basalt::PoseVelBiasState<double> &state);
@@ -264,6 +273,8 @@ class BasaltNode final : public rclcpp::Node {
   basalt::PoseVelBiasState<double>::Ptr latest_state_;
   std::deque<basalt::OpticalFlowResult::Ptr> pending_vision_results_;
 
+  std::unique_ptr<basalt_wrapper::ImuPosePredictor> imu_pose_predictor_;
+  std::mutex imu_pose_mutex_;
   std::mutex latest_imu_mutex_;
   std::mutex latest_state_mutex_;
   std::mutex timestamp_mutex_;

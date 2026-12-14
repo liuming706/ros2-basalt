@@ -29,6 +29,40 @@
 
 #include "basalt_wrapper/basalt_node.hpp"
 
+#include "imu_pose_predictor.hpp"
+
+void BasaltNode::processImuForPose(basalt::ImuData<double> imu) {
+  imu.gyro = calib_.calib_gyro_bias.getCalibrated(imu.gyro);
+  imu.accel = calib_.calib_accel_bias.getCalibrated(imu.accel);
+  std::lock_guard<std::mutex> lock(imu_pose_mutex_);
+  imu_pose_predictor_->addImu(imu, [this](const auto &prediction) {
+    if (!shutting_down_ && !estimator_health_faulted_) {
+      pose_pub_->publish(makePoseMessage(prediction));
+    }
+  });
+}
+
+void BasaltNode::updateImuPoseAnchor(
+    const basalt::PoseVelBiasState<double> &state, bool finite) {
+  std::lock_guard<std::mutex> lock(imu_pose_mutex_);
+  if (estimator_health_faulted_) {
+    imu_pose_predictor_->reset();
+    return;
+  }
+  if (!finite || shutting_down_) {
+    return;
+  }
+  if (!imu_pose_predictor_->correct(state, [this](const auto &prediction) {
+        if (!shutting_down_) {
+          pose_pub_->publish(makePoseMessage(prediction));
+        }
+      })) {
+    RCLCPP_WARN_THROTTLE(
+        get_logger(), *get_clock(), 5000,
+        "VIO correction predates retained IMU history; waiting for a newer state");
+  }
+}
+
 void BasaltNode::applyStartupImuCompensation(Eigen::Vector3d &gyro,
                                              Eigen::Vector3d &accel,
                                              int64_t input_t_ns) {

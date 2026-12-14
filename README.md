@@ -65,6 +65,8 @@ ros2 launch basalt_wrapper basalt_node.launch.py \
   left_image_topic:=/sensor/camera/stereo_left/image/raw \
   right_image_topic:=/sensor/camera/stereo_right/image/raw \
   imu_topic:=/sensor/imu/orin \
+  path_publish_stride:=1 \
+  debug_visual_rate_hz:=10.0 \
   calib_path:=/home/ubt/workspace/basalt_ws/ros2-basalt/config/example_stereo_calib.json \
   config_path:=/home/ubt/workspace/basalt_ws/ros2-basalt/config/example_vio_config.json
 
@@ -112,6 +114,13 @@ remapping rules.
 The odometry pose is expressed in `path_frame_id`. Its linear and angular
 twist are expressed in `body_frame_id`, matching the `nav_msgs/msg/Odometry`
 parent/child frame contract.
+
+With `use_imu:=true`, `/basalt/pose` publishes at accepted IMU timestamps
+after the first VIO state is available. It predicts the IMU/body pose in
+`path_frame_id` and incorporates each new visual correction into subsequent
+predictions without republishing old timestamps. `publish_rate_hz` does not
+throttle this stream. Odometry, path, and pose cloud still use visual states.
+With `use_imu:=false`, `/basalt/pose` is published with visual odometry as before.
 
 ## Offline bags
 

@@ -102,6 +102,7 @@ void BasaltNode::estimatorOutputLoop() {
                           health_translation, health_velocity);
     const double speed_norm = health_velocity.norm();
     const bool finite = state->T_w_i.translation().allFinite() &&
+                        state->T_w_i.unit_quaternion().coeffs().allFinite() &&
                         state->vel_w_i.allFinite() &&
                         state->bias_accel.allFinite() &&
                         state->bias_gyro.allFinite();
@@ -172,6 +173,9 @@ void BasaltNode::estimatorOutputLoop() {
     {
       std::lock_guard<std::mutex> lock(latest_state_mutex_);
       latest_state_ = state;
+    }
+    if (use_imu_) {
+      updateImuPoseAnchor(*state, finite);
     }
     if (!estimator_health_faulted_.load()) {
       publishOdometry(*state);
@@ -267,39 +271,43 @@ void BasaltNode::recordTrajectory(const basalt::PoseVelBiasState<double> &state)
                    << orientation.w() << "\n";
 }
 
-void BasaltNode::publishPath(const basalt::PoseVelBiasState<double> &state) {
+geometry_msgs::msg::PoseStamped BasaltNode::makePoseMessage(
+    const basalt::PoseVelBiasState<double> &state) {
   geometry_msgs::msg::PoseStamped pose;
   pose.header.stamp = rclcpp::Time(state.t_ns);
   pose.header.frame_id = path_frame_id_;
 
-  const Eigen::Vector3d raw_translation = state.T_w_i.translation();
   Eigen::Vector3d output_translation;
   Eigen::Vector3d output_velocity;
-  startupAdjustedMotion(raw_translation, state.vel_w_i, output_translation,
-                        output_velocity);
-  const Eigen::Quaterniond raw_orientation(state.T_w_i.unit_quaternion());
-
-  {
-    std::lock_guard<std::mutex> lock(latest_state_mutex_);
-    latest_raw_pose_translation_ = raw_translation;
-    latest_raw_pose_orientation_ = raw_orientation;
-  }
+  startupAdjustedMotion(state.T_w_i.translation(), state.vel_w_i,
+                         output_translation, output_velocity);
+  const auto &orientation = state.T_w_i.unit_quaternion();
 
   pose.pose.position.x = output_translation.x();
   pose.pose.position.y = output_translation.y();
   pose.pose.position.z = output_translation.z();
-  pose.pose.orientation.w = raw_orientation.w();
-  pose.pose.orientation.x = raw_orientation.x();
-  pose.pose.orientation.y = raw_orientation.y();
-  pose.pose.orientation.z = raw_orientation.z();
+  pose.pose.orientation.w = orientation.w();
+  pose.pose.orientation.x = orientation.x();
+  pose.pose.orientation.y = orientation.y();
+  pose.pose.orientation.z = orientation.z();
+  return pose;
+}
+
+void BasaltNode::publishPath(const basalt::PoseVelBiasState<double> &state) {
+  const auto pose = makePoseMessage(state);
+  {
+    std::lock_guard<std::mutex> lock(latest_state_mutex_);
+    latest_raw_pose_translation_ = state.T_w_i.translation();
+    latest_raw_pose_orientation_ = state.T_w_i.unit_quaternion();
+  }
 
   path_msg_.header.stamp = pose.header.stamp;
   path_msg_.poses.push_back(pose);
 
   geometry_msgs::msg::Point32 pose_point;
-  pose_point.x = static_cast<float>(output_translation.x());
-  pose_point.y = static_cast<float>(output_translation.y());
-  pose_point.z = static_cast<float>(output_translation.z());
+  pose_point.x = static_cast<float>(pose.pose.position.x);
+  pose_point.y = static_cast<float>(pose.pose.position.y);
+  pose_point.z = static_cast<float>(pose.pose.position.z);
   pose_cloud_msg_.header.stamp = pose.header.stamp;
   pose_cloud_msg_.points.push_back(pose_point);
 
@@ -316,7 +324,9 @@ void BasaltNode::publishPath(const basalt::PoseVelBiasState<double> &state) {
                 std::min(excess, pose_cloud_msg_.points.size())));
   }
 
-  pose_pub_->publish(pose);
+  if (!use_imu_) {
+    pose_pub_->publish(pose);
+  }
   if (odom_published_ % static_cast<size_t>(path_publish_stride_) == 0) {
     path_pub_->publish(path_msg_);
     pose_cloud_pub_->publish(pose_cloud_msg_);

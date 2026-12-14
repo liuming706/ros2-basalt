@@ -274,6 +274,15 @@ if(BUILD_TESTING)
     "${BASALT_VCPKG_EIGEN_DIR}"
   )
   target_link_libraries(imu_calibration_test Eigen3::Eigen)
+  ament_add_gtest(imu_pose_predictor_test test/imu_pose_predictor_test.cpp)
+  target_include_directories(imu_pose_predictor_test PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/src"
+  )
+  target_include_directories(imu_pose_predictor_test SYSTEM PRIVATE
+    ${BASALT_HEADER_INCLUDE_DIRS}
+    "${BASALT_VCPKG_EIGEN_DIR}"
+  )
+  target_link_libraries(imu_pose_predictor_test Eigen3::Eigen)
   ament_xmllint(package.xml)
 endif()
 

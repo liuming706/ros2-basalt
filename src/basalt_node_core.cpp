@@ -29,6 +29,8 @@
 
 #include "basalt_wrapper/basalt_node.hpp"
 
+#include "imu_pose_predictor.hpp"
+
 #include <cereal/archives/json.hpp>
 
 #include <basalt/serialization/headers_serialization.h>
@@ -167,6 +169,10 @@ BasaltNode::BasaltNode() : rclcpp::Node("basalt_node") {
   }
   if (max_pending_imu_inputs_ <= 0 || max_pending_image_inputs_ <= 0) {
     throw std::invalid_argument("pending input queue limits must be > 0");
+  }
+  if (use_imu_) {
+    imu_pose_predictor_ = std::make_unique<basalt_wrapper::ImuPosePredictor>(
+        max_pending_imu_inputs_, basalt::constants::g);
   }
   if (accepted_input_bag_cache_mb_ < 0) {
     throw std::invalid_argument("accepted_input_bag_cache_mb must be >= 0");
@@ -836,6 +842,7 @@ void BasaltNode::ingestLoop() {
       imu->gyro = raw_gyro;
       imu->accel = raw_accel;
       applyStartupImuCompensation(imu->gyro, imu->accel, imu->t_ns);
+      storeLatestImuDebug(raw_gyro, raw_accel, imu->gyro, imu->accel, imu->t_ns);
 
       // Do not fill Basalt's bounded IMU queue while visual initialization is
       // intentionally gated or before the first visual observation has been
@@ -847,10 +854,11 @@ void BasaltNode::ingestLoop() {
           (!imu_startup_calibration_enabled_ || imu_startup_bias_ready_) &&
           images_received_ > 0;
       if (forward_to_vio) {
+        // Copy before Basalt dequeues and calibrates the original in place.
+        processImuForPose(*imu);
         vio_->imu_data_queue.push(imu);
         ++imu_pushes_since_last_image_;
       }
-      storeLatestImuDebug(raw_gyro, raw_accel, imu->gyro, imu->accel, imu->t_ns);
       // The replay dataset must include the stationary samples consumed by
       // startup calibration as well as samples forwarded to Basalt afterward.
       // Otherwise replay starts after the calibration window and cannot
