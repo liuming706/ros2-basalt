@@ -61,12 +61,14 @@ ros2 launch basalt_wrapper basalt_node.launch.py \
   calib_path:=/absolute/path/to/calibration.json \
   config_path:=/absolute/path/to/vio_config.json
 
+FASTRTPS_DEFAULT_PROFILES_FILE=/home/ubt/workspace/basalt_ws/ros2-basalt/basalt_overlay_shm.xml \
 ros2 launch basalt_wrapper basalt_node.launch.py \
   left_image_topic:=/sensor/camera/stereo_left/image/raw \
   right_image_topic:=/sensor/camera/stereo_right/image/raw \
   imu_topic:=/sensor/imu/orin \
   path_publish_stride:=1 \
-  debug_visual_rate_hz:=10.0 \
+  use_imu:=true \
+  debug_visual_rate_hz:=100.0 \
   calib_path:=/home/ubt/workspace/basalt_ws/ros2-basalt/config/example_stereo_calib.json \
   config_path:=/home/ubt/workspace/basalt_ws/ros2-basalt/config/example_vio_config.json
 
