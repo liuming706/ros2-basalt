@@ -44,6 +44,41 @@ require_command() {
   fi
 }
 
+ensure_vcpkg_tools() {
+  local cmd answer
+  local -a missing=() install_cmd=()
+  for cmd in curl zip unzip tar; do
+    if ! command -v "${cmd}" >/dev/null 2>&1; then
+      missing+=("${cmd}")
+    fi
+  done
+  if (( ${#missing[@]} == 0 )); then
+    return 0
+  fi
+
+  echo "Missing vcpkg tools: ${missing[*]}" >&2
+  if ! command -v apt-get >/dev/null 2>&1; then
+    echo "apt-get is unavailable. Install the missing tools manually and rerun this script." >&2
+    exit 1
+  fi
+  if (( EUID != 0 )); then
+    require_command sudo "run 'apt-get install ${missing[*]}' as root"
+    install_cmd=(sudo)
+  fi
+  install_cmd+=(apt-get install -y "${missing[@]}")
+
+  printf 'Run "%s"? [y/N] ' "${install_cmd[*]}" >&2
+  if ! read -r answer || [[ "${answer,,}" != y && "${answer,,}" != yes ]]; then
+    echo "Installation cancelled. Basalt setup stopped." >&2
+    exit 1
+  fi
+
+  "${install_cmd[@]}"
+  for cmd in "${missing[@]}"; do
+    require_command "${cmd}" "apt install ${cmd}"
+  done
+}
+
 mkdir -p "${THIRD_PARTY_DIR}"
 
 CMAKE_BIN="$(ensure_modern_cmake)"
@@ -54,6 +89,7 @@ require_command ninja "apt install ninja-build"
 require_command cc "apt install build-essential"
 require_command c++ "apt install build-essential"
 require_command python3 "apt install python3"
+ensure_vcpkg_tools
 
 NINJA_BIN="$(command -v ninja)"
 CC_BIN="$(command -v cc)"

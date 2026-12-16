@@ -35,6 +35,8 @@ control and global navigation belong in downstream packages.
 Supported baseline: Ubuntu 22.04 and ROS 2 Humble.
 
 ```bash
+export https_proxy=http://127.0.0.1:10808
+export http_proxy=http://127.0.0.1:10808
 mkdir -p ~/ros2_ws/src
 cd ~/ros2_ws/src
 git clone https://github.com/caiomauro/ros2-basalt.git basalt_wrapper
